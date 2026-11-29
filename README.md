@@ -86,11 +86,35 @@ PDS_BUILD_PORT=18096 pds config
     "devBasePort": {"value": 2001, "source": "pds.json"},
     "slotStartPort": {"value": 2002, "source": "pds.json"},
     "buildPort": {"value": 18096, "source": "env:PDS_BUILD_PORT"}
+  },
+  "locations": {
+    "plainPharoDir": {"value": "/home/me/git/pharo-dev-spaces/plain-pharo", "source": "default"},
+    "devBaseDir": {"value": "/home/me/git/pharo-dev-spaces/dev-base", "source": "default"}
   }
 }
 ```
 
-Per-slot ports are not included; see `pds slot N status`.
+Per-slot ports are not included; see `pds slot N status`. `locations` is explained in the next section.
+
+### Sharing plain-pharo and dev-base between pds roots (`pds-locations.json`)
+
+When several pds roots (for example one per repository via `pds.json`) use the same Pharo, each would otherwise download its own `plain-pharo/` and build its own `dev-base/`. Put a `pds-locations.json` in a pds root to use those of another pds root instead:
+
+```json
+{
+  "plainPharoPds": "/home/me/pds/global/",
+  "devBasePds": "/home/me/pds/global/"
+}
+```
+
+With this file in `/home/me/pds/projA/`, projA uses `/home/me/pds/global/plain-pharo/` (VM and `*.sources`) and `/home/me/pds/global/dev-base/` (`run-dev-base`, `build-snapshot --full`, and `slot N reset` without a snapshot). Its snapshots, slots, `st-projects.json`, and archives stay in projA.
+
+- Each value is the root of another pds, not the `plain-pharo/` or `dev-base/` directory itself. A relative path is resolved from the directory holding `pds-locations.json`; it must exist.
+- Both keys are optional and independent. With only `plainPharoPds`, `pds prepare-dev-base` builds projA's own `dev-base/` from the shared plain image.
+- A `pds-locations.json` in the referenced pds is not followed.
+- Unknown keys, non-string values, and malformed JSON are errors.
+- `pds setup-plain` (with `plainPharoPds`) and `pds prepare-dev-base` (with `devBasePds`) refuse to run, even with `--force`; run them in the referenced pds.
+- `pds config` shows the resolved directories under `locations`, with `source` `pds-locations.json:<path>` or `default`.
 
 ### Adding libraries to dev-base
 
