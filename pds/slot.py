@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from pds.image_dir import copy_image, image_path, remove_iceberg_cache, staged_replacement
+from pds.locations import DEV_BASE_PDS_KEY
 from pds.pharo import (
     HIGHEST_SIS_PORT,
     PharoRunError,
@@ -167,7 +168,10 @@ def slot_origin_dir(layout):
     for origin_dir in (layout.current_snapshot_dir, layout.dev_base_dir):
         if image_path(origin_dir).exists():
             return origin_dir
-    raise FileNotFoundError("neither snapshots/current nor dev-base exists; run `pds prepare-dev-base` first")
+    raise FileNotFoundError(
+        "neither snapshots/current nor dev-base exists; "
+        + layout.build_instruction(DEV_BASE_PDS_KEY, "prepare-dev-base")
+    )
 
 
 def slot_origin(layout, origin_dir):

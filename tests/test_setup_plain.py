@@ -2,7 +2,9 @@ import subprocess
 
 import pytest
 
+from pds.layout import Layout
 from pds.setup_plain import setup_plain
+from tests.test_locations import write_locations
 
 
 def test_setup_plain_downloads_requested_version_into_plain_dir(layout, monkeypatch):
@@ -49,3 +51,16 @@ def test_setup_plain_rejects_non_numeric_version_before_touching_plain_dir(layou
         setup_plain(layout, version=version, force=True)
 
     assert layout.plain_dir.is_dir()
+
+
+def test_setup_plain_refuses_while_plain_pharo_is_referenced_even_when_forced(tmp_path, monkeypatch):
+    shared_root = tmp_path / "global"
+    shared_root.mkdir()
+    write_locations(tmp_path, {"plainPharoPds": "global"})
+    monkeypatch.setattr(subprocess, "run", lambda command, **kw: pytest.fail("must not run the installer"))
+
+    with pytest.raises(ValueError, match="run `pds setup-plain` in that pds") as error:
+        setup_plain(Layout(tmp_path), version="140", force=True)
+
+    assert str(shared_root) in str(error.value)
+    assert not (shared_root / "plain-pharo").exists()

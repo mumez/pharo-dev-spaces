@@ -29,6 +29,10 @@ Slot N listens on SIS port `8086+N` (Ripple `9086+N`) unless `PDS_SLOT_START_POR
   unsure, run `pds config` (JSON: `root`, `configFile`, `ports`, each with its `source`). If the root
   differs from `$PDS_HOME`, mention it to the user and use that root wherever this skill says `$PDS_HOME/`
   for generated files (`st-projects.json`, `slots/`, `snapshots/`, `logs/`, `repos/`).
+- A `pds-locations.json` in the root (`plainPharoPds` / `devBasePds`: roots of other pds) makes it use
+  `plain-pharo/` / `dev-base/` of that other pds; `pds config` shows them under `locations`. Then
+  `setup-plain` / `prepare-dev-base` for a referenced directory fail even with `--force` — run them in
+  the referenced pds (after confirming with the user, since other pds roots share it).
 - Start with the state, not assumptions: `pds list-slots` (JSON per slot: `running`, `hasImage`,
   `port`, `origin`, `savedRefs`, `tests`), and `ls "$PDS_HOME"` / `cat "$PDS_HOME/st-projects.json"` for the rest.
   The Pharo version shows in the `Pharo<ver>-*.sources` file name in `plain-pharo/` and
