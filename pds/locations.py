@@ -15,8 +15,10 @@ def load_locations(root):
 
     The referenced pds's own pds-locations.json is not followed."""
     locations_file = root / LOCATIONS_FILE_NAME
-    if not locations_file.is_file():
+    if not locations_file.exists():
         return {}
+    if not locations_file.is_file():
+        raise ValueError(f"{locations_file}: exists but is not a file")
     try:
         locations = json.loads(locations_file.read_text())
     except json.JSONDecodeError as syntax_error:

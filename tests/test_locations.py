@@ -67,3 +67,10 @@ def test_locations_of_the_referenced_pds_are_not_followed(tmp_path):
     write_locations(project_root, {"plainPharoPds": "../global"})
 
     assert load_locations(project_root) == {"plainPharoPds": shared_root}
+
+
+def test_locations_path_that_is_not_a_file_is_rejected(tmp_path):
+    (tmp_path / LOCATIONS_FILE_NAME).mkdir()
+
+    with pytest.raises(ValueError, match="not a file"):
+        load_locations(tmp_path)
