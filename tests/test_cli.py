@@ -6,6 +6,7 @@ from pds import cli, config
 from pds.cli import build_parser
 from pds.snapshot import SnapshotTestFailure
 from tests.test_baseline import SAMPLE_REPOSITORY
+from tests.test_locations import write_locations
 
 
 def test_slot_number_comes_before_the_slot_action():
@@ -195,7 +196,36 @@ def test_config_prints_resolved_root_and_ports_with_their_sources(write_pds_json
             "slotStartPort": {"value": 8087, "source": "default"},
             "buildPort": {"value": 18096, "source": "env:PDS_BUILD_PORT"},
         },
+        "locations": {
+            "plainPharoDir": {"value": str(tmp_path / "pds-root" / "plain-pharo"), "source": "default"},
+            "devBaseDir": {"value": str(tmp_path / "pds-root" / "dev-base"), "source": "default"},
+        },
     }
+
+
+def test_config_prints_locations_from_pds_locations_json(write_pds_json, tmp_path, capsys):
+    write_pds_json()
+    (tmp_path / "global").mkdir()
+    locations_file = write_locations(tmp_path / "pds-root", {"devBasePds": "../global"})
+
+    assert cli.main(["config"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["locations"] == {
+        "plainPharoDir": {"value": str(tmp_path / "pds-root" / "plain-pharo"), "source": "default"},
+        "devBaseDir": {
+            "value": str(tmp_path / "global" / "dev-base"),
+            "source": f"pds-locations.json:{locations_file}",
+        },
+    }
+
+
+def test_config_fails_on_invalid_pds_locations_json(write_pds_json, tmp_path, capsys):
+    write_pds_json()
+    write_locations(tmp_path / "pds-root", {"devBasePds": "missing"})
+
+    assert cli.main(["config"]) == 1
+
+    assert "pds: " in capsys.readouterr().err
 
 
 def test_config_without_pds_json_has_no_config_file(tmp_path, monkeypatch, capsys):

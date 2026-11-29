@@ -174,7 +174,8 @@ def build_parser():
     build_snapshot_parser.set_defaults(handler=build_snapshot_from_cli)
 
     config_parser = commands.add_parser(
-        "config", help="print the resolved root and ports with their sources (env / pds.json / default) as JSON"
+        "config",
+        help="print the resolved root, ports, and plain-pharo / dev-base locations with their sources as JSON",
     )
     config_parser.set_defaults(handler=lambda layout, args: print_json(resolved_config()), needs_layout=False)
 
@@ -193,15 +194,24 @@ def without_leading_double_dash(arguments):
 def resolved_config():
     config = nearest_config()
     root = resolved_root(config)
+    layout = Layout(root["value"])
     return {
-        "root": {"value": str(root["value"]), "source": root["source"]},
+        "root": stringified_setting(root),
         "configFile": str(config["file"]) if config["file"] else None,
         "ports": {
             "devBasePort": standalone_sis_port_setting(config),
             "slotStartPort": slot_start_port_setting(config),
             "buildPort": build_sis_port_setting(config),
         },
+        "locations": {
+            "plainPharoDir": stringified_setting(layout.plain_dir_setting),
+            "devBaseDir": stringified_setting(layout.dev_base_dir_setting),
+        },
     }
+
+
+def stringified_setting(path_setting):
+    return {"value": str(path_setting["value"]), "source": path_setting["source"]}
 
 
 def reset_from_cli(layout, args):
