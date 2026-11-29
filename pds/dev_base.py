@@ -50,5 +50,7 @@ def run_dev_base(layout):
     """Open dev-base in the GUI (verification). Replaces this process; SIS on PDS_DEV_BASE_PORT (default 8086)."""
     image = image_path(layout.dev_base_dir)
     if not image.exists():
-        raise FileNotFoundError(f"{image} does not exist; run `pds prepare-dev-base` first")
+        raise FileNotFoundError(
+            f"{image} does not exist; {layout.build_instruction(DEV_BASE_PDS_KEY, 'prepare-dev-base')}"
+        )
     launch_pharo_ui(layout, image, standalone_sis_port())

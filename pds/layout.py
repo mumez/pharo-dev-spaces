@@ -54,14 +54,20 @@ class Layout:
             return {"value": self.root / dir_name, "source": "default"}
         return {"value": referenced_root / dir_name, "source": f"{LOCATIONS_FILE_NAME}:{self.locations_file}"}
 
+    def build_instruction(self, location_key, command):
+        """How to build the directory for `location_key`: `command` here, or in the pds it references."""
+        referenced_root = self.locations.get(location_key)
+        if referenced_root is None:
+            return f"run `pds {command}` first"
+        return (
+            f"{LOCATED_DIR_NAMES[location_key]} is used from {referenced_root} ({location_key} in "
+            f"{self.locations_file}); run `pds {command}` in that pds instead"
+        )
+
     def reject_building_referenced(self, location_key, command):
         """Refuse to build the directory for `location_key` while pds-locations.json points it at another pds."""
-        referenced_root = self.locations.get(location_key)
-        if referenced_root is not None:
-            raise ValueError(
-                f"{LOCATED_DIR_NAMES[location_key]} is used from {referenced_root} ({location_key} in {self.locations_file}); "
-                f"run `pds {command}` in that pds instead"
-            )
+        if location_key in self.locations:
+            raise ValueError(self.build_instruction(location_key, command))
 
     @property
     def slots_dir(self):

@@ -112,7 +112,7 @@ With this file in `/home/me/pds/projA/`, projA uses `/home/me/pds/global/plain-p
 - Each value is the root of another pds, not the `plain-pharo/` or `dev-base/` directory itself. A relative path is resolved from the directory holding `pds-locations.json`; it must exist.
 - Both keys are optional and independent. With only `plainPharoPds`, `pds prepare-dev-base` builds projA's own `dev-base/` from the shared plain image.
 - A `pds-locations.json` in the referenced pds is not followed.
-- Unknown keys, non-string values, and malformed JSON are errors.
+- Unknown keys, non-string values, malformed JSON, and a `pds-locations.json` that is not a file (e.g. a directory) are errors.
 - `pds setup-plain` (with `plainPharoPds`) and `pds prepare-dev-base` (with `devBasePds`) refuse to run, even with `--force`; run them in the referenced pds.
 - `pds config` shows the resolved directories under `locations`, with `source` `pds-locations.json:<path>` or `default`.
 

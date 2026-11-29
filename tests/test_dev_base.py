@@ -154,3 +154,16 @@ def test_run_dev_base_launches_referenced_dev_base(tmp_path, monkeypatch):
     run_dev_base(Layout(project_root))
 
     assert calls == [shared_root / "dev-base" / "Pharo.image"]
+
+
+def test_run_dev_base_points_at_the_referenced_pds_when_its_dev_base_is_missing(tmp_path):
+    shared_root = tmp_path / "global"
+    project_root = tmp_path / "projA"
+    shared_root.mkdir()
+    project_root.mkdir()
+    write_locations(project_root, {"devBasePds": "../global"})
+
+    with pytest.raises(FileNotFoundError, match="run `pds prepare-dev-base` in that pds") as error:
+        run_dev_base(Layout(project_root))
+
+    assert str(shared_root / "dev-base" / "Pharo.image") in str(error.value)
