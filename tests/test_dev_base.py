@@ -2,9 +2,11 @@ import pytest
 
 from pds import dev_base
 from pds.dev_base import DEV_BASE_LIBS_DIR, load_libs_script, prepare_dev_base, run_dev_base
+from pds.layout import Layout
 from pds.pharo import PharoRunError
 from pds.st_script import FORGET_ICEBERG_CACHE_REPOSITORIES_SCRIPT
 from tests.test_image_dir import make_image_dir
+from tests.test_locations import write_locations
 
 
 @pytest.fixture
@@ -106,3 +108,49 @@ def test_load_libs_script_forgets_iceberg_cache_repositories_before_saving(tmp_p
     forget = f"'{FORGET_ICEBERG_CACHE_REPOSITORIES_SCRIPT}' asFileReference fileIn."
     assert forget in script
     assert script.index(forget) < script.index("Smalltalk snapshot: true andQuit: true.")
+
+
+def test_prepare_dev_base_refuses_while_dev_base_is_referenced_even_when_forced(tmp_path, monkeypatch):
+    shared_root = tmp_path / "global"
+    project_root = tmp_path / "projA"
+    shared_root.mkdir()
+    project_root.mkdir()
+    write_locations(project_root, {"devBasePds": "../global"})
+    monkeypatch.setattr(dev_base, "run_pharo", lambda *args, **kwargs: pytest.fail("must not build"))
+
+    with pytest.raises(ValueError, match="run `pds prepare-dev-base` in that pds") as error:
+        prepare_dev_base(Layout(project_root), force=True)
+
+    assert str(shared_root) in str(error.value)
+    assert not (shared_root / "dev-base").exists()
+
+
+def test_prepare_dev_base_builds_local_dev_base_from_referenced_plain_pharo(tmp_path, monkeypatch):
+    shared_root = tmp_path / "global"
+    project_root = tmp_path / "projA"
+    make_image_dir(shared_root / "plain-pharo")
+    (shared_root / "plain-pharo" / "Pharo14.0-64bit-abc.sources").write_text("sources")
+    project_root.mkdir()
+    write_locations(project_root, {"plainPharoPds": "../global"})
+    monkeypatch.setattr(dev_base, "run_pharo", fake_successful_run)
+
+    prepare_dev_base(Layout(project_root))
+
+    local_dev_base_dir = project_root / "dev-base"
+    assert (local_dev_base_dir / "Pharo.image").exists()
+    sources_link = local_dev_base_dir / "Pharo14.0-64bit-abc.sources"
+    assert sources_link.resolve() == shared_root / "plain-pharo" / "Pharo14.0-64bit-abc.sources"
+
+
+def test_run_dev_base_launches_referenced_dev_base(tmp_path, monkeypatch):
+    shared_root = tmp_path / "global"
+    project_root = tmp_path / "projA"
+    make_image_dir(shared_root / "dev-base")
+    project_root.mkdir()
+    write_locations(project_root, {"devBasePds": str(shared_root)})
+    calls = []
+    monkeypatch.setattr(dev_base, "launch_pharo_ui", lambda layout, image, port: calls.append(image))
+
+    run_dev_base(Layout(project_root))
+
+    assert calls == [shared_root / "dev-base" / "Pharo.image"]

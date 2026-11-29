@@ -2,6 +2,7 @@ import tempfile
 from pathlib import Path
 
 from pds.image_dir import copy_image, image_path, remove_iceberg_cache, staged_replacement
+from pds.locations import DEV_BASE_PDS_KEY
 from pds.pharo import build_sis_port, launch_pharo_ui, run_pharo, standalone_sis_port
 from pds.st_script import FORGET_ICEBERG_CACHE_REPOSITORIES_SCRIPT, TEMPLATE_DIR, render_template_file
 
@@ -24,7 +25,9 @@ def prepare_dev_base(layout, force=False):
 
     Equivalent to copying the plain image, then:
       ./pharo Pharo.image st load_libs.st   (rendered with the libs directory)
+    Refused while pds-locations.json points dev-base at another pds.
     """
+    layout.reject_building_referenced(DEV_BASE_PDS_KEY, "prepare-dev-base")
     with (
         staged_replacement(layout.dev_base_dir, force=force) as staging_dir,
         tempfile.TemporaryDirectory(prefix="pds-dev-base-") as script_dir,
