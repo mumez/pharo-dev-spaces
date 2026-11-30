@@ -23,8 +23,6 @@ def register_agent(
 ):
     """Register `pds slot N <name>` with --workdir, optional extra flags, and remainder arguments.
 
-    `launch` is called when the handler runs. Pass a wrapper that looks up the agent module's
-    `launch` at call time so tests can replace that function before `build_parser()`.
     `arguments_dest` is the remainder dest shown in `--help`.
     """
     parser = slot_actions.add_parser(name, help=help)

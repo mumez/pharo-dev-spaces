@@ -82,7 +82,7 @@ def register(slot_actions):
         name="cursor-agent",
         help="run Cursor Agent with MCP pointed at the slot",
         workdir_help="directory used as cursor-agent --workspace and for .cursor/mcp.json (default: cwd)",
-        launch=lambda *args, **kwargs: launch(*args, **kwargs),
+        launch=launch,
         arguments_dest="cursor_agent_arguments",
         add_arguments=_add_arguments,
         option_names=("approve_mcps",),

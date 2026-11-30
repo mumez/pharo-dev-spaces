@@ -79,6 +79,6 @@ def register(slot_actions):
         name="agy",
         help="run Antigravity CLI with MCP pointed at the slot",
         workdir_help="directory agy runs in and for .agents/mcp_config.json (default: cwd)",
-        launch=lambda *args, **kwargs: launch(*args, **kwargs),
+        launch=launch,
         arguments_dest="agy_arguments",
     )

@@ -69,6 +69,6 @@ def register(slot_actions):
         name="claude",
         help="run Claude Code with MCP pointed at the slot",
         workdir_help="directory claude runs in (default: cwd)",
-        launch=lambda *args, **kwargs: launch(*args, **kwargs),
+        launch=launch,
         arguments_dest="claude_arguments",
     )

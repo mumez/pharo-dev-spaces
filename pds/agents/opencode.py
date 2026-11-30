@@ -75,6 +75,6 @@ def register(slot_actions):
         name="opencode",
         help="run opencode with MCP pointed at the slot",
         workdir_help="directory opencode runs in and for opencode.json (default: cwd)",
-        launch=lambda *args, **kwargs: launch(*args, **kwargs),
+        launch=launch,
         arguments_dest="opencode_arguments",
     )
