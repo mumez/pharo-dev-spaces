@@ -3,22 +3,21 @@ import json
 import pytest
 
 from pds import mcp_config
-from pds.mcp_config import (
-    _jsonc_to_json,
-    agent_workdir,
-    agy_mcp_config,
+from pds.agents.agy import agy_mcp_config, write_agy_mcp_config
+from pds.agents.agy import launch as launch_agy
+from pds.agents.claude import installed_smalltalk_dev_plugin_follows_sis_port
+from pds.agents.claude import launch as launch_claude
+from pds.agents.cursor_agent import (
     cursor_agent_command,
     cursor_mcp_config,
-    installed_smalltalk_dev_plugin_follows_sis_port,
-    launch_agy,
-    launch_claude,
-    launch_cursor_agent,
-    launch_opencode,
-    opencode_mcp_config,
-    write_agy_mcp_config,
     write_cursor_mcp_config,
-    write_opencode_mcp_config,
 )
+from pds.agents.cursor_agent import (
+    launch as launch_cursor_agent,
+)
+from pds.agents.opencode import launch as launch_opencode
+from pds.agents.opencode import opencode_mcp_config, write_opencode_mcp_config
+from pds.mcp_config import _jsonc_to_json, agent_workdir
 
 
 def test_cursor_mcp_config_uses_env_interpolation_for_sis_port():
