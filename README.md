@@ -15,6 +15,8 @@ Currently targets Pharo 14, Claude Code, Cursor Agent (CLI), and Linux (WSL).
 | snapshot | `snapshots/current/` | dev-base (or the previous snapshot) + your projects at each origin branch (default `develop`), with all tests passing |
 | slot | `slots/slot1..5/` | A disposable copy of the snapshot (or dev-base) for one agent session |
 
+A pds root can also connect to another pds root and use its `plain-pharo/` and `dev-base/` instead of building its own, which saves build time and disk space when you keep several roots (see [`pds-locations.json`](#sharing-plain-pharo-and-dev-base-between-pds-roots-pds-locationsjson)).
+
 Each image `pds` starts gets its own ports, so images never collide:
 
 | Image | SIS (`PHARO_SIS_PORT`) | Ripple / WebUI (`PHARO_RIPPLE_PORT`) | Set SIS with |
@@ -98,7 +100,12 @@ Per-slot ports are not included; see `pds slot N status`. `locations` is explain
 
 ### Sharing plain-pharo and dev-base between pds roots (`pds-locations.json`)
 
-When several pds roots (for example one per repository via `pds.json`) use the same Pharo, each would otherwise download its own `plain-pharo/` and build its own `dev-base/`. Put a `pds-locations.json` in a pds root to use those of another pds root instead:
+When several pds roots (for example one per repository via `pds.json`) use the same Pharo, each would otherwise download its own `plain-pharo/` and build its own `dev-base/`.
+`pds-locations.json` connects pds roots: put it in a pds root to use the `plain-pharo/` and `dev-base/` another pds root has already built.
+You set up plain-pharo and dev-base once, in one shared root, and every connected root skips `setup-plain` and `prepare-dev-base` (saving build time) and keeps no copy of the VM, sources file, or dev-base image (saving disk space).
+Each connected root still builds its own snapshots from the shared dev-base.
+
+For example:
 
 ```json
 {
@@ -251,6 +258,7 @@ pharo-dev-spaces/
   skills/pharo-dev-spaces/   # Agent Skill for operating pds
   plain-pharo/          # VM + plain image
   dev-base/
+  pds-locations.json    # optional: use plain-pharo/ and dev-base/ of another pds root
   st-projects.json
   snapshots/
     current/            # image that slots start from
