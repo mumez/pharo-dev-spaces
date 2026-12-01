@@ -1,4 +1,4 @@
-"""Per-root `pds-locations.json`: use plain-pharo / dev-base built by other pds roots (see README.md)."""
+"""Per-root `pds-locations.json`: use plain-pharo / dev-base built by other pds roots (see docs/configuration.md)."""
 
 import json
 
