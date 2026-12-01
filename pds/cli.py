@@ -2,11 +2,11 @@ import argparse
 import json
 import sys
 
+from pds.agents import register_slot_agents
 from pds.baseline import project_entry
 from pds.config import nearest_config
 from pds.dev_base import prepare_dev_base, run_dev_base
 from pds.layout import Layout, resolved_root
-from pds.mcp_config import launch_agy, launch_claude, launch_cursor_agent, launch_opencode
 from pds.pharo import build_sis_port_setting, standalone_sis_port_setting
 from pds.projects import DEFAULT_BRANCH, add_project_entry
 from pds.setup_plain import setup_plain
@@ -79,73 +79,7 @@ def build_parser():
     gui_parser = slot_actions.add_parser("gui", help="start the slot with pharo-ui (interactive development)")
     gui_parser.set_defaults(handler=lambda layout, args: start_slot(layout, args.slot_number, gui=True))
 
-    claude_parser = slot_actions.add_parser("claude", help="run Claude Code with MCP pointed at the slot")
-    claude_parser.add_argument("--workdir", default=None, help="directory claude runs in (default: cwd)")
-    claude_parser.add_argument("claude_arguments", nargs=argparse.REMAINDER, help="passed to claude (after --)")
-    claude_parser.set_defaults(
-        handler=lambda layout, args: launch_claude(
-            layout,
-            args.slot_number,
-            without_leading_double_dash(args.claude_arguments),
-            workdir=args.workdir,
-        )
-    )
-
-    cursor_agent_parser = slot_actions.add_parser("cursor-agent", help="run Cursor Agent with MCP pointed at the slot")
-    cursor_agent_parser.add_argument(
-        "--workdir",
-        default=None,
-        help="directory used as cursor-agent --workspace and for .cursor/mcp.json (default: cwd)",
-    )
-    cursor_agent_parser.add_argument(
-        "--approve-mcps",
-        action="store_true",
-        help="pass --approve-mcps to cursor-agent (auto-approves all MCP servers Cursor loads)",
-    )
-    cursor_agent_parser.add_argument(
-        "cursor_agent_arguments", nargs=argparse.REMAINDER, help="passed to cursor-agent (after --)"
-    )
-    cursor_agent_parser.set_defaults(
-        handler=lambda layout, args: launch_cursor_agent(
-            layout,
-            args.slot_number,
-            without_leading_double_dash(args.cursor_agent_arguments),
-            workdir=args.workdir,
-            approve_mcps=args.approve_mcps,
-        )
-    )
-
-    opencode_parser = slot_actions.add_parser("opencode", help="run opencode with MCP pointed at the slot")
-    opencode_parser.add_argument(
-        "--workdir",
-        default=None,
-        help="directory opencode runs in and for opencode.json (default: cwd)",
-    )
-    opencode_parser.add_argument("opencode_arguments", nargs=argparse.REMAINDER, help="passed to opencode (after --)")
-    opencode_parser.set_defaults(
-        handler=lambda layout, args: launch_opencode(
-            layout,
-            args.slot_number,
-            without_leading_double_dash(args.opencode_arguments),
-            workdir=args.workdir,
-        )
-    )
-
-    agy_parser = slot_actions.add_parser("agy", help="run Antigravity CLI with MCP pointed at the slot")
-    agy_parser.add_argument(
-        "--workdir",
-        default=None,
-        help="directory agy runs in and for .agents/mcp_config.json (default: cwd)",
-    )
-    agy_parser.add_argument("agy_arguments", nargs=argparse.REMAINDER, help="passed to agy (after --)")
-    agy_parser.set_defaults(
-        handler=lambda layout, args: launch_agy(
-            layout,
-            args.slot_number,
-            without_leading_double_dash(args.agy_arguments),
-            workdir=args.workdir,
-        )
-    )
+    register_slot_agents(slot_actions)
 
     list_slots_parser = commands.add_parser("list-slots", help="print the status of every slot (JSON)")
     list_slots_parser.set_defaults(
@@ -184,11 +118,6 @@ def build_parser():
 
 def print_json(value):
     print(json.dumps(value, indent=2))
-
-
-def without_leading_double_dash(arguments):
-    """argparse.REMAINDER keeps the `--` separating pds options from agent options."""
-    return arguments[1:] if arguments[:1] == ["--"] else arguments
 
 
 def resolved_config():

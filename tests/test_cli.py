@@ -3,6 +3,7 @@ import json
 import pytest
 
 from pds import cli, config
+from pds.agents import agy, claude, cursor_agent, opencode
 from pds.cli import build_parser
 from pds.snapshot import SnapshotTestFailure
 from tests.test_baseline import SAMPLE_REPOSITORY
@@ -18,8 +19,8 @@ def test_slot_number_comes_before_the_slot_action():
 def test_slot_claude_passes_arguments_after_double_dash_to_claude(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_claude",
+        claude,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "1", "claude", "--", "-p", "/st-eval Smalltalk version"])
@@ -32,8 +33,8 @@ def test_slot_claude_passes_arguments_after_double_dash_to_claude(monkeypatch):
 def test_slot_claude_passes_workdir(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_claude",
+        claude,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "2", "claude", "--workdir", "./repos/Stick", "--", "-p", "fix Stick"])
@@ -46,8 +47,8 @@ def test_slot_claude_passes_workdir(monkeypatch):
 def test_slot_cursor_agent_passes_arguments_after_double_dash(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_cursor_agent",
+        cursor_agent,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None, approve_mcps=False: launches.append(
             (slot_number, arguments, workdir, approve_mcps)
         ),
@@ -62,8 +63,8 @@ def test_slot_cursor_agent_passes_arguments_after_double_dash(monkeypatch):
 def test_slot_cursor_agent_passes_workdir_and_approve_mcps(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_cursor_agent",
+        cursor_agent,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None, approve_mcps=False: launches.append(
             (slot_number, arguments, workdir, approve_mcps)
         ),
@@ -90,8 +91,8 @@ def test_slot_cursor_agent_passes_workdir_and_approve_mcps(monkeypatch):
 def test_slot_opencode_passes_arguments_after_double_dash(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_opencode",
+        opencode,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "2", "opencode", "--", "--prompt", "/st-eval Smalltalk version"])
@@ -104,8 +105,8 @@ def test_slot_opencode_passes_arguments_after_double_dash(monkeypatch):
 def test_slot_opencode_passes_workdir(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_opencode",
+        opencode,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(
@@ -120,8 +121,8 @@ def test_slot_opencode_passes_workdir(monkeypatch):
 def test_slot_agy_passes_arguments_after_double_dash(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_agy",
+        agy,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "2", "agy", "--", "-p", "/st-eval Smalltalk version"])
@@ -134,8 +135,8 @@ def test_slot_agy_passes_arguments_after_double_dash(monkeypatch):
 def test_slot_agy_passes_workdir(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_agy",
+        agy,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "2", "agy", "--workdir", "./repos/Stick", "--", "-p", "fix Stick"])
