@@ -4,7 +4,10 @@ Disposable Pharo images and snapshots for AI coding agents.
 
 `pds` is a small CLI that builds AI-coding-ready Pharo images, merges your repositories into tested snapshots, and gives each coding agent session its own disposable copy of an image.
 
-Currently targets Pharo 14, Claude Code / Cursor Agent / opencode / Antigravity CLI, and Linux (WSL).
+Currently targets:
+ - Pharo 12+
+ - Claude Code / Cursor Agent / OpenCode / Antigravity CLI
+ - Linux, Mac, Windows (WSL)
 
 ## The problem
 
