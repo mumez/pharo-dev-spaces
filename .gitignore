@@ -17,6 +17,7 @@ skills/*/evals/
 skills/system/
 
 # pds artifacts
+pds-locations.json
 plain-pharo/
 dev-base/
 slots/

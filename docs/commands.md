@@ -42,7 +42,7 @@ pds add-project ~/git/MyApp --groups Core,Tests --write
 pds add-project ~/git/Other --branch main --write  # repos without origin/develop
 ```
 
-`add-project` reads only the BaselineOf name and `srcDirectory` (from `.project`). The packages to load, their order, and the platform-specific parts of the baseline are left to Metacello.
+`add-project` reads only the BaselineOf name and `srcDirectory` (from `.project`; `src` if absent). The packages to load, their order, and the platform-specific parts of the baseline are left to Metacello.
 
 ```json
 [
@@ -122,7 +122,7 @@ pds slot 2 agy --workdir ./repos/Stick -- -p "fix Stick"
 
 **opencode** — `slot N opencode [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/opencode.json` without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "{env:SIS_PORT}"` (opencode expands `{env:NAME}`); `pds` exports `SIS_PORT` (the slot's SIS port) on launch and warns when it changes the file. Outside pds, set `SIS_PORT` yourself or expect the server default 8086. opencode has no directory flag, so pds changes into `DIR` before launching it. Use `run "..."` after `--` for non-interactive mode. Other MCP servers come from your `~/.config/opencode/opencode.json` as usual.
 
-**Antigravity CLI** — `slot N agy [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/.agents/mcp_config.json` without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "<port>"` for the slot; `pds` also exports `SIS_PORT=8086+N` on launch and warns when it changes the file. agy has no directory flag, so pds changes into `DIR` before launching it. Use `-p "..."` after `--` for print mode. Other MCP servers come from your `~/.gemini/config/mcp_config.json` as usual.
+**Antigravity CLI** — `slot N agy [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/.agents/mcp_config.json` without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "<port>"` set to the slot's SIS port; `pds` also exports `SIS_PORT` (the slot's SIS port) on launch and warns when it changes the file. agy has no directory flag, so pds changes into `DIR` before launching it. Use `-p "..."` after `--` for print mode. Other MCP servers come from your `~/.gemini/config/mcp_config.json` as usual.
 
 ### Slot status
 

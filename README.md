@@ -161,7 +161,7 @@ Solid arrows show what each image is built from; orange dotted arrows show which
   slots/slot{1..5}/     # Pharo.image/.changes, pharo.pid, pharo.log, refs.json, tests.json
 ```
 
-In this checkout, everything except `pds/` (the CLI and its `.st` scripts), `skills/`, `docs/`, `tests/`, and `tasks/` is generated and ignored by git.
+When this checkout is used as a pds root, its generated artifacts (`plain-pharo/`, `dev-base/`, `snapshots/`, `slots/`, `archives/`, `logs/`, `repos/`, `st-projects.json`) are ignored by git, as is a root-local `pds-locations.json`. Everything else in the checkout (`pds/`, `skills/`, `docs/`, `tests/`, `tasks/`, `pyproject.toml`, …) is tracked source.
 
 ## Coding agent skill
 
