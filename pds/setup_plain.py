@@ -1,9 +1,12 @@
 import shutil
 import subprocess
 
+from pds.locations import PLAIN_PHARO_PDS_KEY
+
 
 def setup_plain(layout, version, force=False):
-    """Download a plain Pharo image + VM from get.pharo.org into plain-pharo/."""
+    """Download a plain Pharo image + VM from get.pharo.org into plain-pharo/ (not one referenced elsewhere)."""
+    layout.reject_building_referenced(PLAIN_PHARO_PDS_KEY, "setup-plain")
     if not version.isdecimal():
         raise ValueError(f"Pharo version must be digits like 140, got {version!r}")
     if layout.plain_dir.exists():

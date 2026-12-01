@@ -7,6 +7,7 @@ import urllib.request
 import pytest
 
 from pds import slot
+from pds.layout import Layout
 from pds.pharo import PortInUseError
 from pds.slot import (
     default_slot_port,
@@ -21,6 +22,7 @@ from pds.slot import (
     stop_slot,
 )
 from tests.test_image_dir import make_image_dir
+from tests.test_locations import write_locations
 
 
 @pytest.mark.parametrize("slot_number, port", [(1, 8087), (2, 8088), (3, 8089), (4, 8090), (5, 8091)])
@@ -390,3 +392,16 @@ def test_slots_run_concurrently_and_independently(dev_base_layout):
     finally:
         for slot_number in (1, 2):
             stop_slot(dev_base_layout, slot_number)
+
+
+def test_slot_origin_points_at_the_referenced_pds_when_its_dev_base_is_missing(tmp_path):
+    shared_root = tmp_path / "global"
+    project_root = tmp_path / "projA"
+    shared_root.mkdir()
+    project_root.mkdir()
+    write_locations(project_root, {"devBasePds": "../global"})
+
+    with pytest.raises(FileNotFoundError, match="run `pds prepare-dev-base` in that pds") as error:
+        slot_origin_dir(Layout(project_root))
+
+    assert str(shared_root) in str(error.value)

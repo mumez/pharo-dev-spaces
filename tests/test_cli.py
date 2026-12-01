@@ -3,9 +3,11 @@ import json
 import pytest
 
 from pds import cli, config
+from pds.agents import agy, claude, cursor_agent, opencode
 from pds.cli import build_parser
 from pds.snapshot import SnapshotTestFailure
 from tests.test_baseline import SAMPLE_REPOSITORY
+from tests.test_locations import write_locations
 
 
 def test_slot_number_comes_before_the_slot_action():
@@ -17,8 +19,8 @@ def test_slot_number_comes_before_the_slot_action():
 def test_slot_claude_passes_arguments_after_double_dash_to_claude(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_claude",
+        claude,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "1", "claude", "--", "-p", "/st-eval Smalltalk version"])
@@ -31,8 +33,8 @@ def test_slot_claude_passes_arguments_after_double_dash_to_claude(monkeypatch):
 def test_slot_claude_passes_workdir(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_claude",
+        claude,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "2", "claude", "--workdir", "./repos/Stick", "--", "-p", "fix Stick"])
@@ -45,8 +47,8 @@ def test_slot_claude_passes_workdir(monkeypatch):
 def test_slot_cursor_agent_passes_arguments_after_double_dash(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_cursor_agent",
+        cursor_agent,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None, approve_mcps=False: launches.append(
             (slot_number, arguments, workdir, approve_mcps)
         ),
@@ -61,8 +63,8 @@ def test_slot_cursor_agent_passes_arguments_after_double_dash(monkeypatch):
 def test_slot_cursor_agent_passes_workdir_and_approve_mcps(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_cursor_agent",
+        cursor_agent,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None, approve_mcps=False: launches.append(
             (slot_number, arguments, workdir, approve_mcps)
         ),
@@ -89,8 +91,8 @@ def test_slot_cursor_agent_passes_workdir_and_approve_mcps(monkeypatch):
 def test_slot_opencode_passes_arguments_after_double_dash(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_opencode",
+        opencode,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "2", "opencode", "--", "--prompt", "/st-eval Smalltalk version"])
@@ -103,8 +105,8 @@ def test_slot_opencode_passes_arguments_after_double_dash(monkeypatch):
 def test_slot_opencode_passes_workdir(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_opencode",
+        opencode,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(
@@ -119,8 +121,8 @@ def test_slot_opencode_passes_workdir(monkeypatch):
 def test_slot_agy_passes_arguments_after_double_dash(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_agy",
+        agy,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "2", "agy", "--", "-p", "/st-eval Smalltalk version"])
@@ -133,8 +135,8 @@ def test_slot_agy_passes_arguments_after_double_dash(monkeypatch):
 def test_slot_agy_passes_workdir(monkeypatch):
     launches = []
     monkeypatch.setattr(
-        cli,
-        "launch_agy",
+        agy,
+        "launch",
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "2", "agy", "--workdir", "./repos/Stick", "--", "-p", "fix Stick"])
@@ -195,7 +197,36 @@ def test_config_prints_resolved_root_and_ports_with_their_sources(write_pds_json
             "slotStartPort": {"value": 8087, "source": "default"},
             "buildPort": {"value": 18096, "source": "env:PDS_BUILD_PORT"},
         },
+        "locations": {
+            "plainPharoDir": {"value": str(tmp_path / "pds-root" / "plain-pharo"), "source": "default"},
+            "devBaseDir": {"value": str(tmp_path / "pds-root" / "dev-base"), "source": "default"},
+        },
     }
+
+
+def test_config_prints_locations_from_pds_locations_json(write_pds_json, tmp_path, capsys):
+    write_pds_json()
+    (tmp_path / "global").mkdir()
+    locations_file = write_locations(tmp_path / "pds-root", {"devBasePds": "../global"})
+
+    assert cli.main(["config"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["locations"] == {
+        "plainPharoDir": {"value": str(tmp_path / "pds-root" / "plain-pharo"), "source": "default"},
+        "devBaseDir": {
+            "value": str(tmp_path / "global" / "dev-base"),
+            "source": f"pds-locations.json:{locations_file}",
+        },
+    }
+
+
+def test_config_fails_on_invalid_pds_locations_json(write_pds_json, tmp_path, capsys):
+    write_pds_json()
+    write_locations(tmp_path / "pds-root", {"devBasePds": "missing"})
+
+    assert cli.main(["config"]) == 1
+
+    assert "pds: " in capsys.readouterr().err
 
 
 def test_config_without_pds_json_has_no_config_file(tmp_path, monkeypatch, capsys):

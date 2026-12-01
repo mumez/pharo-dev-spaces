@@ -1,241 +1,185 @@
 # pharo-dev-spaces
 
-Disposable Pharo images and daily snapshots for AI coding agents.
+Disposable Pharo images and snapshots for AI coding agents.
 
-`pds` is a small CLI that gives each AI coding agent session its own Pharo image, so up to 5 agents can work in parallel without interfering with each other. Every image has [PharoSmalltalkInteropServer (SIS)](https://github.com/mumez/PharoSmalltalkInteropServer) and [AgenticBrowser](https://github.com/mumez/pharo-agentic-browser) loaded. At the end of the day, the configured branches of your projects (default: `develop`) are loaded into a tested snapshot, which becomes the starting point for the next day's slots.
+`pds` is a small CLI that builds AI-coding-ready Pharo images, merges your repositories into tested snapshots, and gives each coding agent session its own disposable copy of an image.
 
-Currently targets Pharo 14, Claude Code, Cursor Agent (CLI), and Linux (WSL).
+Currently targets:
+ - Pharo 12+
+ - Claude Code / Cursor Agent / OpenCode / Antigravity CLI
+ - Linux, Mac, Windows (WSL)
 
-## Concepts
+## The problem
 
-| Image | Directory | Description |
-|---|---|---|
-| plain | `plain-pharo/` | Pharo image + VM from get.pharo.org. All images share this VM and its sources file |
-| dev-base | `dev-base/` | plain + SIS + AgenticBrowser |
-| snapshot | `snapshots/current/` | dev-base (or the previous snapshot) + your projects at each origin branch (default `develop`), with all tests passing |
-| slot | `slots/slot1..5/` | A disposable copy of the snapshot (or dev-base) for one agent session |
+Developing Pharo code with AI coding agents raises a few chores:
 
-Each image `pds` starts gets its own ports, so images never collide:
+- **Preparing an image every time.** An agent needs an image with an MCP server ([PharoSmalltalkInteropServer (SIS)](https://github.com/mumez/PharoSmalltalkInteropServer)) and its tools loaded. Setting that up by hand for every task is tedious.
+- **Starting from a tested multi-repository state.** You want to start from an image that already has several repositories, each at its own branch, loaded and tested together. [smalltalkCI](https://github.com/hpi-swa/smalltalkCI) runs the tests of a single repository; there is no simple way to build such a combined snapshot.
+- **Running several agents on the same code.** Git has worktrees to keep parallel work apart, but a Pharo image does not: two agents working in one image mix their changes.
 
-| Image | SIS (`PHARO_SIS_PORT`) | Ripple / WebUI (`PHARO_RIPPLE_PORT`) | Set SIS with |
-|---|---|---|---|
-| standalone (`run-dev-base`) | 8086 | 9086 | `PDS_DEV_BASE_PORT` / `devBasePort` |
-| slot N (1–5) | 8086 + N | 9086 + N | `PDS_SLOT_START_PORT` / `slotStartPort` (port of slot 1; slot N uses it + N − 1) |
-| builds (`build-snapshot`, `prepare-dev-base`, `slot N reset --ref/--load`) | 8096 | 9096 | `PDS_BUILD_PORT` / `buildPort` |
+## What pds does
 
-The table shows the defaults; the last column lists the environment variable and the [`pds.json`](#running-pds-from-your-repositories-pdsjson) key. Ripple always listens on SIS + 1000. For example, `PDS_SLOT_START_PORT=18087` puts slots 1–5 on SIS 18087–18091 and Ripple 19087–19091.
-When you change these, keep the three ranges apart (pds does not check that they overlap); Ripple (SIS + 1000) must stay a valid port, so the variables accept at most 64535 (64531 for `PDS_SLOT_START_PORT`, so that slot 5 fits).
+| Problem | pds command |
+|---|---|
+| Get a plain Pharo image + VM | `pds setup-plain` |
+| Build an AI-coding-ready image (plain + SIS + [AgenticBrowser](https://github.com/mumez/pharo-agentic-browser)) | `pds prepare-dev-base` |
+| Load several repositories at their branches, run their tests, and keep the result only if everything passes | `pds build-snapshot` |
+| Give each agent its own copy of the snapshot (up to 5 in parallel), and launch the agent connected to it | `pds slot N reset`, `pds slot N claude` (also `cursor-agent`, `opencode`, `agy`) |
 
-To move a slot off a port another program already uses, put `slots/slotN/ports.json` next to its image.
-Only the keys you write override the defaults (`ripple` still follows `sis` + 1000 unless given):
+Other features:
 
-```json
-{ "ripple": 9189 }
-```
+- **Fast, cheap slots.** A slot copies only the image and changes files. The VM and the sources file are shared, so a reset writes little to disk.
+- **Many images without much build time or disk space.** Several pds roots can share one plain image and dev-base (see [Linking pds roots](#linking-pds-roots)); snapshots build incrementally from the previous one.
+- **Operated by your coding agent.** An [Agent Skill](#coding-agent-skill) lets you ask your agent in plain language ("create a snapshot", "run the tests in a free slot") and it runs pds for you.
 
-`pds slot N up` refuses to start when the slot's SIS or Ripple port is already in use.
-
-`pds slot N reset` replaces the image but keeps the slot's `ports.json`, `refs.json`, and `agentic-browser/` (AgenticBrowser settings saved by that slot). `--clear-refs` drops `refs.json`.
-
-## Setup
+## Installation
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
 
 ```bash
+git clone https://github.com/mumez/pharo-dev-spaces.git
+cd pharo-dev-spaces
 uv sync
-uv run pds setup-plain --version 140   # plain-pharo/: Pharo 14 image + VM
-uv run pds prepare-dev-base            # dev-base/: plain + pds/st/libs/*.st (via pds/st/load_libs.st)
-uv run pds run-dev-base                # optional: open dev-base in the GUI to check it
+uv tool install -e .    # puts `pds` on PATH (editable, so it follows this checkout)
 ```
 
-### Running pds from your repositories (`pds.json`)
+Set `PDS_HOME` to this checkout if you use the [coding agent skill](#coding-agent-skill).
 
-Install `pds` on your `PATH` so you can run it from any directory (editable, so it follows this checkout):
+Without a `pds.json` (see [Use cases](#use-cases)), `pds` uses this checkout as its root.
+
+## Getting started
 
 ```bash
-uv tool install -e "$PDS_HOME"   # PDS_HOME: this checkout
+# 1. Base image (once per Pharo version)
+pds setup-plain --version 140      # plain-pharo/: Pharo 14 image + VM
+pds prepare-dev-base               # dev-base/: plain + SIS + AgenticBrowser
+pds run-dev-base                   # optional: open it in the GUI to check
+
+# 2. Register the repositories to load
+pds add-project ~/git/MyApp --groups Core,Tests --write
+pds add-project ~/git/MyLib --branch main --write
+
+# 3. Build a tested snapshot (origin/develop of each repository by default)
+pds build-snapshot --full          # first time; later just `pds build-snapshot`
+
+# 4. Work in a slot
+pds slot 1 reset                   # fresh copy of the snapshot
+pds slot 1 up                      # start it headless
+pds slot 1 claude                  # Claude Code connected to slot 1
+pds slot 1 down
 ```
 
-Without further setup, `pds` uses this checkout as its root. To pick a root and ports per repository, put a `pds.json` in the repository (or any parent directory; pds uses the nearest one above the cwd):
+To try a feature branch on top of the snapshot, overlay it when resetting a slot; pds loads the branch and runs the tests:
+
+```bash
+pds slot 2 reset --ref MyApp:feature/xxx
+pds slot 2 up
+pds slot 2 claude -- -p "review the feature/xxx changes"
+```
+
+`pds list-slots` shows which slots are free. See the [command reference](docs/commands.md) for every command and option, and [Configuration](docs/configuration.md) for ports, `pds.json`, `pds-locations.json`, and extra libraries in dev-base.
+
+## Use cases
+
+A **pds root** is the directory that holds the images (`plain-pharo/`, `dev-base/`, `snapshots/`, `slots/`) and the project list (`st-projects.json`). How you lay out pds roots depends on how your repositories relate.
+
+### One pds for everything (global pds)
+
+You keep one image that integrates all the repositories you develop.
+
+Use a single pds root (for example this checkout) and register every project in it. Each snapshot then contains all of them, tested together.
+
+### One pds per repository (local pds)
+
+You want a development image dedicated to one repository.
+
+Put a `pds.json` at the repository root that points to a pds root inside it:
+
+```bash
+cd ~/git/MyApp
+mkdir dev-spaces
+echo '{ "directory": "dev-spaces" }' > pds.json
+echo -e "pds.json\ndev-spaces/" >> .gitignore
+pds add-project . --write
+```
+
+Every `pds` command run anywhere under `~/git/MyApp` now uses `~/git/MyApp/dev-spaces/`. Give each local pds different ports in `pds.json` if their slots run at the same time (see [Configuration](docs/configuration.md#choosing-the-pds-root-and-ports-per-repository-pdsjson)).
+
+### One pds per group of related libraries (module pds)
+
+You develop several libraries that belong together, such as DB access, a query builder, and an ORM.
+
+Create one pds root for the group, register all its libraries there, and point the `pds.json` of each library repository at that root. Whichever library you work on, you get the same snapshot with the whole group loaded and tested.
+
+### Linking pds roots
+
+With several pds roots, each would download its own Pharo and build its own dev-base. A `pds-locations.json` in a pds root lets it use the `plain-pharo/` and `dev-base/` of another root instead:
 
 ```json
-{
-  "directory": "../pharo-dev-spaces",
-  "ports": { "devBasePort": 2001, "slotStartPort": 2002, "buildPort": 2010 }
-}
+{ "plainPharoPds": "../global", "devBasePds": "../global" }
 ```
 
-- `directory` (required) is the pds root. A relative path is resolved from the directory holding `pds.json`; it must exist.
-- `ports` and each of its keys are optional. They accept the same ranges as `PDS_DEV_BASE_PORT`, `PDS_SLOT_START_PORT`, and `PDS_BUILD_PORT`.
-- Unknown keys are errors, both at the top level and inside `ports`.
-- `pds.json` is a local setting: add it to the repository's `.gitignore` rather than committing it.
-
-pds does not change directory: `--workdir`, `add-project .`, and the agent a slot launches still use your cwd. Register the repository explicitly with `pds add-project . --write`.
-
-Precedence, highest first: `slots/slotN/ports.json` (per slot) > environment variables (`PDS_*_PORT`) > `pds.json` > defaults. `pds config` prints what it resolved and where each value came from. For example, in `~/git/MyApp` with the `pds.json` above (saved as `~/git/MyApp/pds.json`, with the checkout at `~/git/pharo-dev-spaces`) and `PDS_BUILD_PORT` overriding its `buildPort`:
-
-```bash
-PDS_BUILD_PORT=18096 pds config
+```mermaid
+flowchart LR
+  subgraph global["global pds"]
+    plain["plain-pharo/"] --> devbase["dev-base/"]
+    devbase -->|build-snapshot| gsnap["snapshots/ + slots/"]
+  end
+  subgraph appA["MyApp/dev-spaces (local pds)"]
+    aloc[/"pds-locations.json"/]
+    asnap["snapshots/ + slots/"]
+  end
+  subgraph db["db-libs (module pds)"]
+    dloc[/"pds-locations.json"/]
+    dsnap["snapshots/ + slots/"]
+  end
+  devbase -->|build-snapshot| asnap
+  devbase -->|build-snapshot| dsnap
+  aloc -.->|refers to| global
+  dloc -.->|refers to| global
+  classDef ref fill:#fff3e0,stroke:#e67e22,color:#e67e22
+  class aloc,dloc ref
+  linkStyle 4,5 stroke:#e67e22,stroke-width:2px,color:#e67e22
 ```
 
-```json
-{
-  "root": {"value": "/home/me/git/pharo-dev-spaces", "source": "pds.json:/home/me/git/MyApp/pds.json"},
-  "configFile": "/home/me/git/MyApp/pds.json",
-  "ports": {
-    "devBasePort": {"value": 2001, "source": "pds.json"},
-    "slotStartPort": {"value": 2002, "source": "pds.json"},
-    "buildPort": {"value": 18096, "source": "env:PDS_BUILD_PORT"}
-  }
-}
+Solid arrows show what each image is built from; orange dotted arrows show which pds a `pds-locations.json` refers to.
+
+`setup-plain` and `prepare-dev-base` run once, in the shared root; linked roots keep no copy of the VM, sources file, or dev-base image. Each root still builds its own snapshots. Details in [Configuration](docs/configuration.md#sharing-plain-pharo-and-dev-base-between-pds-roots-pds-locationsjson).
+
+## Directory layout
+
+```
+<pds root>/
+  plain-pharo/          # VM + plain image (shared by every image in this root)
+  dev-base/
+  pds-locations.json    # optional: use plain-pharo/ and dev-base/ of another pds root
+  st-projects.json      # repositories loaded into snapshots
+  snapshots/
+    current/            # image that slots start from
+    <date>.json         # build manifests
+  archives/<date>.tar.gz
+  slots/slot{1..5}/     # Pharo.image/.changes, pharo.pid, pharo.log, refs.json, tests.json
 ```
 
-Per-slot ports are not included; see `pds slot N status`.
-
-### Adding libraries to dev-base
-
-`prepare-dev-base` runs `pds/st/load_libs.st`, which files in every `pds/st/libs/*.st` in file name order and then saves the image.
-`001_agentic_browser.st` (AgenticBrowser + SIS) is there by default.
-To have more packages in every image, add a load script such as `pds/st/libs/002_neo_json.st` and rebuild with `pds prepare-dev-base --force`.
-Name it with a three-digit prefix greater than `001_` (`002_` to `999_`): the order is a plain name sort, so a name such as `000_foo.st` would run before AgenticBrowser.
-Each script only loads code; `load_libs.st` saves and quits. Scripts you add are ignored by git.
-The build stops at the first script that fails, and the error names that script.
-
-For example, `pds/st/libs/002_neo_json.st` to load NeoJSON:
-
-```smalltalk
-Metacello new
-  baseline: 'NeoJSON';
-  repository: 'github://svenvc/NeoJSON/repository';
-  load.
-```
-
-## Registering projects
-
-`st-projects.json` lists the repositories loaded into snapshots, in load order.
-
-```bash
-uv run pds add-project ~/git/MyApp                       # print the entry
-uv run pds add-project ~/git/MyApp --write               # append it to st-projects.json
-uv run pds add-project ~/git/MyApp --groups Core,Tests --write
-uv run pds add-project ~/git/Other --branch main --write  # repos without origin/develop
-```
-
-`add-project` reads only the BaselineOf name and `srcDirectory` (from `.project`). The packages to load, their order, and the platform-specific parts of the baseline are left to Metacello.
-
-```json
-[
-  { "repository": "/home/me/git/MyApp", "baseline": "MyApp", "srcDir": "src", "groups": ["default"] },
-  { "repository": "/home/me/git/Other", "baseline": "Other", "srcDir": "src", "groups": ["default"], "branch": "main" }
-]
-```
-
-`branch` is optional and defaults to `develop`. Snapshot builds fetch `origin/<branch>` of each repository.
-
-## Building snapshots
-
-```bash
-uv run pds build-snapshot --full   # first time, or to rebuild from scratch: starts from dev-base
-uv run pds build-snapshot          # daily: starts from snapshots/current
-```
-
-Both modes:
-
-1. `git fetch` each repository and extract `srcDir` at `origin/<branch>` (`develop` unless the entry sets `branch`) into a temporary directory, without touching your working trees.
-2. Load each baseline with Metacello (`tonel://<extracted srcDir>`, with its `groups`).
-3. Run the tests in the package directories under `srcDir` that are loaded in the image.
-4. Only if every test passes: replace `snapshots/current`, write `snapshots/<date>.json` (build time, mode, base, SHA of each repository, test results), and archive the image to `archives/<date>.tar.gz`. If a test fails, `snapshots/current` is left unchanged.
-5. Print the manifest JSON to stdout — also when tests fail (with the failing tests in `tests.failures` / `tests.errors`, without saving it), so the result is visible without opening the file.
-
-Incremental builds pick up changed methods and baseline changes (new packages or dependencies). Removing or renaming packages and classes is not reflected; run `--full` for that.
-
-## Slots
-
-```bash
-uv run pds list-slots                 # status of all slots as JSON; a slot with "running": false is free
-uv run pds slot 2 status              # status of one slot
-uv run pds slot 2 reset               # recreate slots/slot2 from snapshots/current (or dev-base)
-uv run pds slot 1 reset --ref RepoA:feature/xxx          # overlay that origin branch and run tests
-uv run pds slot 1 reset --ref RepoA:feature/xxx --ref RepoB:feature/yyy
-uv run pds slot 1 reset --load        # repeat the branches saved in slots/slot1/refs.json
-uv run pds slot 1 reset --ref RepoA:feature/xxx --no-test
-uv run pds slot 1 reset --clear-refs  # drop refs.json and recreate a clean copy
-uv run pds slot 2 up                  # start headless (SIS on 8088)
-uv run pds slot 2 gui                 # or start with the GUI (pharo-ui) on the same ports
-uv run pds slot 2 claude              # run Claude Code with MCP pointed at slot2
-uv run pds slot 2 claude -- -p "/st-eval Smalltalk version"   # arguments after -- go to claude
-uv run pds slot 2 claude --workdir ./repos/Stick -- -p "fix Stick"
-uv run pds slot 2 cursor-agent        # run Cursor Agent with MCP pointed at slot2
-uv run pds slot 2 cursor-agent -- -p "/st-eval Smalltalk version"   # arguments after -- go to cursor-agent
-uv run pds slot 2 cursor-agent --workdir ./repos/Stick -- -p "fix Stick"
-uv run pds slot 2 cursor-agent --approve-mcps --workdir ./repos/Stick -- -p "fix Stick"
-uv run pds slot 2 opencode            # run opencode with MCP pointed at slot2
-uv run pds slot 2 opencode -- run "/st-eval Smalltalk version"   # arguments after -- go to opencode
-uv run pds slot 2 opencode --workdir ./repos/Stick -- run "fix Stick"
-uv run pds slot 2 agy                 # run Antigravity CLI with MCP pointed at slot2
-uv run pds slot 2 agy -- -p "/st-eval Smalltalk version"   # arguments after -- go to agy
-uv run pds slot 2 agy --workdir ./repos/Stick -- -p "fix Stick"
-uv run pds slot 2 down                # stop
-```
-
-`slot N claude [--workdir DIR]` exports `SIS_PORT` set to the slot's SIS port and runs `claude` in `DIR` (default: cwd). Claude has no directory flag, so pds changes into `DIR` before launching it. The smalltalk-dev plugin (>= [2.4.0](https://github.com/mumez/smalltalk-dev-plugin/releases/tag/v2.4.0)) reads `${SIS_PORT:-8086}`, so its `smalltalk-interop` connects to the slot while your user and project MCP servers stay available. pds warns when the installed plugin still has a fixed port; update it with `claude plugin update smalltalk-dev@smalltalk-dev-marketplace`.
-
-`slot N cursor-agent [--workdir DIR]` runs `cursor-agent --workspace DIR` (`DIR` defaults to cwd). It merges `smalltalk-interop` / `smalltalk-validator` into `DIR/.cursor/mcp.json` without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "${env:SIS_PORT}"` (Cursor expands `${env:NAME}` but not `${env:NAME:-default}`); `pds` exports `SIS_PORT` (the slot's SIS port) on launch and warns when it changes the file. Outside pds, set `SIS_PORT` yourself or expect the server default 8086. `--approve-mcps` is off by default because it auto-approves every MCP server Cursor loads, not only smalltalk; pass `--approve-mcps` to opt in. Arguments after `--` go to `cursor-agent`. Other MCP servers come from your user-level `~/.cursor/mcp.json` as usual.
-
-`slot N opencode [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/opencode.json` (`DIR` defaults to cwd) without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "{env:SIS_PORT}"` (opencode expands `{env:NAME}`); `pds` exports `SIS_PORT` (the slot's SIS port) on launch and warns when it changes the file. Outside pds, set `SIS_PORT` yourself or expect the server default 8086. opencode has no directory flag, so pds changes into `DIR` before launching it. Arguments after `--` go to `opencode` (e.g. `run "..."` for non-interactive mode). Other MCP servers come from your `~/.config/opencode/opencode.json` as usual.
-
-`slot N agy [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/.agents/mcp_config.json` (`DIR` defaults to cwd) without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "<port>"` for the slot; `pds` also exports `SIS_PORT=8086+N` on launch and warns when it changes the file. agy has no directory flag, so pds changes into `DIR` before launching it. Arguments after `--` go to `agy` (e.g. `-p "/st-eval Smalltalk version"` for print mode). Other MCP servers come from your `~/.gemini/config/mcp_config.json` as usual.
-
-`--ref NAME:BRANCH` resolves `NAME` to one `st-projects.json` entry: a unique baseline, otherwise a unique repository directory name, otherwise the absolute repository path. Repeat it to overlay several repositories. The set passed on that command replaces `slots/slotN/refs.json` (`[{"repository", "ref"}]`, branch names without an `origin/` prefix). `--load` reads that file and fetches the branches again, so a branch that has moved is loaded at its new commit; the file bytes stay as they were. `--ref` together with `--load` uses the `--ref` set. A plain reset still falls back to dev-base when no snapshot exists. An overlay requires `snapshots/current`.
-
-The overlay copies that snapshot, `git fetch`es only the named branches, and Metacello-loads only those repositories. The others stay as they were built into the snapshot. Tests run unless `--no-test`, on the build port 8096: the fetched `srcDir` for named repositories, and `git archive` of the manifest sha for the others. `BaselineOf*` packages and dot-directories are skipped. The command prints one JSON document with `loaded`, `origin.refs` (repository, baseline, ref, and the fetched sha), `savedRefs`, and `tests` (`null` when tests were skipped). Exit code 0 means the load succeeded and every test passed or tests were skipped. A failed suite exits 1, keeps the loaded image, and writes `tests.json`. A fetch, archive, missing snapshot, busy build port, or Pharo run that does not write test results leaves the previous image and `refs.json` in place and prints `{"loaded": false, "error": "..."}`.
-
-Changed methods, and packages or dependencies added by the baseline, are loaded. Removed or renamed packages and classes stay in the image, and a package removed on the branch is not tested. Rebuild the snapshot with `pds build-snapshot --full` for those changes.
-
-`status` / `list-slots` include `origin`, recorded by `reset`: `{"source": "snapshots/current", "snapshot": "<date>", "builtAt": "<date>T<time>"}` (the latest `snapshots/<date>.json` manifest at reset time and its `builtAt`; `null` for manifests written before `builtAt` was recorded) or `{"source": "dev-base", "snapshot": null, "builtAt": null}`. An overlay adds `origin.refs`. It is `null` for a slot that was never reset (or was reset by an older pds). They also include `savedRefs` (the `refs.json` array, or `[]`) and `tests` (the last `tests.json`, or `null`). `origin.refs` is what this image contains. `savedRefs` is what the next `--load` uses. After a plain reset, `origin` has no `refs` key and `savedRefs` still holds the previous request.
-
-A slot counts as running only if it was started with `pds slot N up` or `pds slot N gui`, which write a pid file.
+When this checkout is used as a pds root, its generated artifacts (`plain-pharo/`, `dev-base/`, `snapshots/`, `slots/`, `archives/`, `logs/`, `repos/`, `st-projects.json`) are ignored by git, as is a root-local `pds-locations.json`. Everything else in the checkout (`pds/`, `skills/`, `docs/`, `tests/`, `tasks/`, `pyproject.toml`, …) is tracked source.
 
 ## Coding agent skill
 
-`skills/pharo-dev-spaces/` is an [Agent Skill](https://docs.claude.com/en/docs/claude-code/skills) that lets a coding agent (e.g. Claude Code) operate `pds` for you, from any project. Ask it things like "create a snapshot", "clone <URL> and add it to the projects", or "run the Stick tests in a free slot". The skill runs the commands above with `pds` when it is on `PATH` (so a repository's `pds.json` applies), otherwise via `uv run --project "$PDS_HOME" pds`, and follows guardrails like these:
+`skills/pharo-dev-spaces/` is an [Agent Skill](https://docs.claude.com/en/docs/claude-code/skills) that lets a coding agent (e.g. Claude Code) operate `pds` for you, from any project. Ask it things like "create a snapshot", "clone <URL> and add it to the projects", or "run the Stick tests in a free slot". The skill runs `pds` when it is on `PATH` (so a repository's `pds.json` applies), otherwise `uv run --project "$PDS_HOME" pds`, and follows guardrails like these:
 
 - It asks before `--force` replaces an existing base image.
 - It never stops a running slot that it only picked as free.
 - It runs long builds in the background with a log.
 - It launches a child agent in a slot non-interactively for a concrete task. Without a task, it prints the command for you to start an interactive session.
 
-To use it, copy or symlink `skills/pharo-dev-spaces/` into another project's skills directory (or point your agent's skill search path at this repo), and set `PDS_HOME` to this checkout in that project's environment.
+Install it with the [GitHub CLI](https://cli.github.com/):
 
-You can also install it with the [GitHub CLI](https://cli.github.com/) `gh skill install` command:
-
-```
+```bash
 gh skill install mumez/pharo-dev-spaces
+gh skill install mumez/pharo-dev-spaces --agent claude-code --scope user   # Claude Code, user scope
 ```
 
-For Claude Code with a user-scoped install:
-
-```
-gh skill install mumez/pharo-dev-spaces --agent claude-code --scope user
-```
-
-## Layout
-
-```
-pharo-dev-spaces/
-  pds/                  # the CLI (Python) and its .st scripts
-  skills/pharo-dev-spaces/   # Agent Skill for operating pds
-  plain-pharo/          # VM + plain image
-  dev-base/
-  st-projects.json
-  snapshots/
-    current/            # image that slots start from
-    <date>.json         # build manifests
-  archives/<date>.tar.gz
-  slots/slot{1..5}/    # Pharo.image/.changes, pharo.pid, pharo.log, refs.json, tests.json
-```
-
-Everything except `pds/`, `skills/`, `tests/`, and `tasks/` is generated and ignored by git. Set `directory` in a [`pds.json`](#running-pds-from-your-repositories-pdsjson) to use a different root directory.
+Or copy or symlink `skills/pharo-dev-spaces/` into another project's skills directory (or point your agent's skill search path at this repo). Either way, set `PDS_HOME` to this checkout in that project's environment.
 
 ## Development
 
@@ -244,8 +188,8 @@ uv run pytest            # unit tests
 uv run pytest -m pharo   # integration tests that launch a real Pharo (needs plain-pharo/ and dev-base/)
 ```
 
+Past implementation plans are kept in `tasks/archive/`.
+
 ## License
 
 MIT
-
-Past implementation plans are kept in `tasks/archive/`.

@@ -1,4 +1,4 @@
-"""Per-repository `pds.json`: which pds root and ports a repository uses (see README.md)."""
+"""Per-repository `pds.json`: which pds root and ports a repository uses (see docs/configuration.md)."""
 
 import json
 from pathlib import Path
