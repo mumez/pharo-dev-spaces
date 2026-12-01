@@ -128,8 +128,8 @@ flowchart LR
   subgraph db["db-libs (module pds)"]
     dsnap["snapshots/ + slots/"]
   end
-  devbase -. pds-locations.json .-> asnap
-  devbase -. pds-locations.json .-> dsnap
+  devbase -.->|"pds-locations.json"| asnap
+  devbase -.->|"pds-locations.json"| dsnap
 ```
 
 `setup-plain` and `prepare-dev-base` run once, in the shared root; linked roots keep no copy of the VM, sources file, or dev-base image. Each root still builds its own snapshots. Details in [Configuration](docs/configuration.md#sharing-plain-pharo-and-dev-base-between-pds-roots-pds-locationsjson).
