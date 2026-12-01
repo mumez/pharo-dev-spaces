@@ -120,17 +120,26 @@ With several pds roots, each would download its own Pharo and build its own dev-
 flowchart LR
   subgraph global["global pds"]
     plain["plain-pharo/"] --> devbase["dev-base/"]
-    devbase --> gsnap["snapshots/ + slots/"]
+    devbase -->|build-snapshot| gsnap["snapshots/ + slots/"]
   end
   subgraph appA["MyApp/dev-spaces (local pds)"]
+    aloc[/"pds-locations.json"/]
     asnap["snapshots/ + slots/"]
   end
   subgraph db["db-libs (module pds)"]
+    dloc[/"pds-locations.json"/]
     dsnap["snapshots/ + slots/"]
   end
-  devbase -.->|"pds-locations.json"| asnap
-  devbase -.->|"pds-locations.json"| dsnap
+  devbase -->|build-snapshot| asnap
+  devbase -->|build-snapshot| dsnap
+  aloc -.->|refers to| global
+  dloc -.->|refers to| global
+  classDef ref fill:#fff3e0,stroke:#e67e22,color:#e67e22
+  class aloc,dloc ref
+  linkStyle 4,5 stroke:#e67e22,stroke-width:2px,color:#e67e22
 ```
+
+Solid arrows show what each image is built from; orange dotted arrows show which pds a `pds-locations.json` refers to.
 
 `setup-plain` and `prepare-dev-base` run once, in the shared root; linked roots keep no copy of the VM, sources file, or dev-base image. Each root still builds its own snapshots. Details in [Configuration](docs/configuration.md#sharing-plain-pharo-and-dev-base-between-pds-roots-pds-locationsjson).
 
