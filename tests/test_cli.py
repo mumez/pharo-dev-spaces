@@ -3,7 +3,7 @@ import json
 import pytest
 
 from pds import cli, config
-from pds.agents import agy, claude, cursor_agent, opencode
+from pds.agents import agy, claude, codex, cursor_agent, opencode
 from pds.cli import build_parser
 from pds.snapshot import SnapshotTestFailure
 from tests.test_baseline import SAMPLE_REPOSITORY
@@ -144,6 +144,20 @@ def test_slot_agy_passes_workdir(monkeypatch):
     args.handler(None, args)
 
     assert launches == [(2, ["-p", "fix Stick"], "./repos/Stick")]
+
+
+def test_slot_codex_passes_arguments_after_double_dash(monkeypatch):
+    launches = []
+    monkeypatch.setattr(
+        codex,
+        "launch",
+        lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
+    )
+    args = build_parser().parse_args(["slot", "1", "codex", "--", "-p", "fix tests"])
+
+    args.handler(None, args)
+
+    assert launches == [(1, ["-p", "fix tests"], None)]
 
 
 def test_slot_number_outside_fixed_slots_is_rejected():

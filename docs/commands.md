@@ -114,6 +114,7 @@ pds slot 2 opencode -- run "/st-eval Smalltalk version"
 pds slot 2 opencode --workdir ./repos/Stick -- run "fix Stick"
 pds slot 2 agy -- -p "/st-eval Smalltalk version"
 pds slot 2 agy --workdir ./repos/Stick -- -p "fix Stick"
+pds slot 2 codex -- -p "/st-eval Smalltalk version"
 ```
 
 **Claude Code** — `slot N claude [--workdir DIR]` exports `SIS_PORT` set to the slot's SIS port and runs `claude` in `DIR`. Claude has no directory flag, so pds changes into `DIR` before launching it. The smalltalk-dev plugin (>= [2.4.0](https://github.com/mumez/smalltalk-dev-plugin/releases/tag/v2.4.0)) reads `${SIS_PORT:-8086}`, so its `smalltalk-interop` connects to the slot while your user and project MCP servers stay available. pds warns when the installed plugin still has a fixed port; update it with `claude plugin update smalltalk-dev@smalltalk-dev-marketplace`.
@@ -123,6 +124,8 @@ pds slot 2 agy --workdir ./repos/Stick -- -p "fix Stick"
 **opencode** — `slot N opencode [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/opencode.json` without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "{env:SIS_PORT}"` (opencode expands `{env:NAME}`); `pds` exports `SIS_PORT` (the slot's SIS port) on launch and warns when it changes the file. Outside pds, set `SIS_PORT` yourself or expect the server default 8086. opencode has no directory flag, so pds changes into `DIR` before launching it. Use `run "..."` after `--` for non-interactive mode. Other MCP servers come from your `~/.config/opencode/opencode.json` as usual.
 
 **Antigravity CLI** — `slot N agy [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/.agents/mcp_config.json` without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "<port>"` set to the slot's SIS port; `pds` also exports `SIS_PORT` (the slot's SIS port) on launch and warns when it changes the file. agy has no directory flag, so pds changes into `DIR` before launching it. Use `-p "..."` after `--` for print mode. Other MCP servers come from your `~/.gemini/config/mcp_config.json` as usual.
+
+**Codex CLI** — `slot N codex [--workdir DIR]` passes `--cd DIR` and injects the smalltalk-dev MCP servers with repeated Codex `--config` overrides. The slot's SIS port is passed explicitly to `smalltalk-interop`; existing Codex user and project configuration remains available.
 
 ### Slot status
 
