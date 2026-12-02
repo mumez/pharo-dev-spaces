@@ -7,6 +7,8 @@ from pds.agents.agy import agy_mcp_config, write_agy_mcp_config
 from pds.agents.agy import launch as launch_agy
 from pds.agents.claude import installed_smalltalk_dev_plugin_follows_sis_port
 from pds.agents.claude import launch as launch_claude
+from pds.agents.codex import codex_command
+from pds.agents.codex import launch as launch_codex
 from pds.agents.cursor_agent import (
     cursor_agent_command,
     cursor_mcp_config,
@@ -372,6 +374,42 @@ def test_launch_agy_with_workdir_sets_sis_port_for_each_slot(layout, monkeypatch
 
     assert changed_dirs == [stick.resolve(), stick.resolve()]
     assert executed[-1] == ["agy", "-p", "fix tests"]
+
+
+def test_codex_command_sets_workdir_and_slot_mcp_config(tmp_path):
+    command = codex_command(tmp_path, 8087, ["-p", "fix tests"])
+
+    assert command == [
+        "codex",
+        "--cd",
+        str(tmp_path),
+        "--config",
+        'mcp_servers.smalltalk-interop.command="uvx"',
+        "--config",
+        'mcp_servers.smalltalk-interop.args=["--from", "git+https://github.com/mumez/smalltalk-interop-mcp-server.git", "smalltalk-interop-mcp-server"]',
+        "--config",
+        'mcp_servers.smalltalk-interop.env.SIS_PORT="8087"',
+        "--config",
+        'mcp_servers.smalltalk-validator.command="uvx"',
+        "--config",
+        'mcp_servers.smalltalk-validator.args=["--from", "git+https://github.com/mumez/smalltalk-validator-mcp-server.git@main", "smalltalk-validator-mcp-server"]',
+        "-p",
+        "fix tests",
+    ]
+
+
+def test_launch_codex_uses_slot_mcp_config_and_sis_port(layout, monkeypatch, capsys, tmp_path):
+    executed = []
+    monkeypatch.setattr(mcp_config.os, "execvp", lambda program, command: executed.append(command))
+    monkeypatch.setattr(mcp_config.os, "getcwd", lambda: str(tmp_path))
+    monkeypatch.delenv("SIS_PORT", raising=False)
+
+    launch_codex(layout, 2, ["-p", "fix tests"])
+
+    assert "pds slot 2 up" in capsys.readouterr().err
+    assert executed[0][0:3] == ["codex", "--cd", str(tmp_path)]
+    assert executed[0][-2:] == ["-p", "fix tests"]
+    assert mcp_config.os.environ["SIS_PORT"] == "8088"
 
 
 def test_agent_workdir_defaults_to_cwd(monkeypatch, tmp_path):
