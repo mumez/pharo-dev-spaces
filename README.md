@@ -6,7 +6,7 @@ Disposable Pharo images and snapshots for AI coding agents.
 
 Currently targets:
  - Pharo 12+
- - Claude Code / Cursor Agent / OpenCode / Antigravity CLI
+ - Claude Code / Cursor Agent / OpenCode / Antigravity CLI / Codex CLI
  - Linux, Mac, Windows (WSL)
 
 ## The problem
@@ -24,7 +24,7 @@ Developing Pharo code with AI coding agents raises a few chores:
 | Get a plain Pharo image + VM | `pds setup-plain` |
 | Build an AI-coding-ready image (plain + SIS + [AgenticBrowser](https://github.com/mumez/pharo-agentic-browser)) | `pds prepare-dev-base` |
 | Load several repositories at their branches, run their tests, and keep the result only if everything passes | `pds build-snapshot` |
-| Give each agent its own copy of the snapshot (up to 5 in parallel), and launch the agent connected to it | `pds slot N reset`, `pds slot N claude` (also `cursor-agent`, `opencode`, `agy`) |
+| Give each agent its own copy of the snapshot (up to 5 in parallel), and launch the agent connected to it | `pds slot N reset`, `pds slot N claude` (also `cursor-agent`, `opencode`, `agy`, `codex`) |
 
 Other features:
 
