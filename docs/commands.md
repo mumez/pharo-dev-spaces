@@ -105,6 +105,8 @@ Changed methods, and packages or dependencies added by the baseline, are loaded.
 
 Each agent command starts the agent connected to the slot's SIS port. Arguments after `--` go to the agent, and `--workdir DIR` (default: cwd) sets the directory it works in.
 
+Install [smalltalk-dev-plugin](https://github.com/mumez/smalltalk-dev-plugin) in each coding agent you launch first. pds only points the agent's MCP servers at the slot. Slash commands such as `/st-eval` in the examples below come from the plugin's skills and do not work without it. See the plugin's README for how to install it in each agent.
+
 ```bash
 pds slot 2 claude -- -p "/st-eval Smalltalk version"
 pds slot 2 claude --workdir ./repos/Stick -- -p "fix Stick"
@@ -126,6 +128,8 @@ pds slot 2 codex -- -p "/st-eval Smalltalk version"
 **Antigravity CLI** — `slot N agy [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/.agents/mcp_config.json` without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "<port>"` set to the slot's SIS port; `pds` also exports `SIS_PORT` (the slot's SIS port) on launch and warns when it changes the file. agy has no directory flag, so pds changes into `DIR` before launching it. Use `-p "..."` after `--` for print mode. Other MCP servers come from your `~/.gemini/config/mcp_config.json` as usual.
 
 **Codex CLI** — `slot N codex [--workdir DIR]` passes `--cd DIR` and injects the smalltalk-dev MCP servers with repeated Codex `--config` overrides. The slot's SIS port is passed explicitly to `smalltalk-interop`; existing Codex user and project configuration remains available.
+
+**AgenticBrowser** — [AgenticBrowser](https://github.com/mumez/pharo-agentic-browser) is built into dev-base, so every slot image has it. Start the slot with the Pharo UI using `pds slot N gui`, then evaluate `AgenticBrowser open` in a Playground to open it. Use it if you prefer working in a GUI, or to hand context to the agent interactively with screenshots and code mentions while you develop.
 
 ### Slot status
 
