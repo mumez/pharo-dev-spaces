@@ -49,6 +49,7 @@ def _up_help_text(slot_number):
 
 
 def _apply_up_help(parser, text):
+    # Slot command list: the `up` choice. The `up` parser itself: its description.
     for action in parser._actions:
         for choice in getattr(action, "_choices_actions", ()):
             if choice.dest == "up":
@@ -90,6 +91,9 @@ def build_parser():
     run_dev_base_parser.set_defaults(handler=lambda layout, args: run_dev_base(layout))
 
     remembered_slot_number = _RememberedSlotNumber()
+    # Shared by slot_parser and up_parser on purpose. The type stores the slot number before
+    # --help exits, and __call__ receives whichever parser is printing. Two actions would drop
+    # that number on `pds slot N up --help`.
     help_action = _slot_help_action(remembered_slot_number)
     slot_parser = commands.add_parser(
         "slot", help="manage the fixed slots slot1..5: pds slot N <action>", add_help=False
