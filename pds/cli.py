@@ -15,12 +15,60 @@ from pds.slot import (
     SlotOverlayError,
     SlotTestFailure,
     reset_slot,
+    slot_ports,
+    slot_start_port,
     slot_start_port_setting,
     slot_status,
     start_slot,
     stop_slot,
 )
 from pds.snapshot import SnapshotTestFailure, build_snapshot
+
+DEFAULT_UP_HELP = "start the slot headless on its SIS port (default 8086+N)"
+
+
+class _RememberedSlotNumber:
+    """argparse type that keeps the slot number for `--help`, which exits before the handler."""
+
+    def __init__(self):
+        self.value = None
+
+    def __call__(self, text):
+        self.value = int(text)
+        return self.value
+
+
+def _up_help_text(slot_number):
+    """`up` help: that slot's SIS port, or `START+N-1` when the command names no slot."""
+    try:
+        if slot_number is None:
+            return f"start the slot headless on its SIS port ({slot_start_port()}+N-1)"
+        return f"start the slot headless on its SIS port ({slot_ports(Layout.default(), slot_number)['sis']})"
+    except Exception:  # noqa: BLE001 - `--help` stays usable when the port cannot be resolved
+        return DEFAULT_UP_HELP
+
+
+def _apply_up_help(parser, text):
+    # Slot command list: the `up` choice. The `up` parser itself: its description.
+    for action in parser._actions:
+        for choice in getattr(action, "_choices_actions", ()):
+            if choice.dest == "up":
+                choice.help = text
+                return
+    parser.description = text
+
+
+def _slot_help_action(remembered_slot_number):
+    class HelpAction(argparse.Action):
+        def __init__(self, option_strings, dest=argparse.SUPPRESS, default=argparse.SUPPRESS, help=None):
+            super().__init__(option_strings=option_strings, dest=dest, default=default, nargs=0, help=help)
+
+        def __call__(self, parser, namespace, values, option_string=None):
+            _apply_up_help(parser, _up_help_text(remembered_slot_number.value))
+            parser.print_help()
+            parser.exit()
+
+    return HelpAction
 
 
 def build_parser():
@@ -42,8 +90,16 @@ def build_parser():
     run_dev_base_parser = commands.add_parser("run-dev-base", help="open dev-base in the GUI (verification)")
     run_dev_base_parser.set_defaults(handler=lambda layout, args: run_dev_base(layout))
 
-    slot_parser = commands.add_parser("slot", help="manage the fixed slots slot1..5: pds slot N <action>")
-    slot_parser.add_argument("slot_number", type=int, choices=SLOT_NUMBERS)
+    remembered_slot_number = _RememberedSlotNumber()
+    # Shared by slot_parser and up_parser on purpose. The type stores the slot number before
+    # --help exits, and __call__ receives whichever parser is printing. Two actions would drop
+    # that number on `pds slot N up --help`.
+    help_action = _slot_help_action(remembered_slot_number)
+    slot_parser = commands.add_parser(
+        "slot", help="manage the fixed slots slot1..5: pds slot N <action>", add_help=False
+    )
+    slot_parser.add_argument("-h", "--help", action=help_action, help="show this help message and exit")
+    slot_parser.add_argument("slot_number", type=remembered_slot_number, choices=SLOT_NUMBERS)
     slot_actions = slot_parser.add_subparsers(dest="slot_action", required=True)
     reset_parser = slot_actions.add_parser("reset", help="recreate the slot from snapshots/current (or dev-base)")
     reset_parser.add_argument(
@@ -66,12 +122,11 @@ def build_parser():
         help="drop saved refs and recreate a clean snapshot copy",
     )
     reset_parser.set_defaults(handler=reset_from_cli)
-    for action, handler, help_text in (
-        ("up", start_slot, "start the slot headless on its SIS port (default 8086+N)"),
-        ("down", stop_slot, "stop the slot"),
-    ):
-        action_parser = slot_actions.add_parser(action, help=help_text)
-        action_parser.set_defaults(handler=lambda layout, args, handler=handler: handler(layout, args.slot_number))
+    up_parser = slot_actions.add_parser("up", help=DEFAULT_UP_HELP, add_help=False)
+    up_parser.add_argument("-h", "--help", action=help_action, help="show this help message and exit")
+    up_parser.set_defaults(handler=lambda layout, args: start_slot(layout, args.slot_number))
+    down_parser = slot_actions.add_parser("down", help="stop the slot")
+    down_parser.set_defaults(handler=lambda layout, args: stop_slot(layout, args.slot_number))
 
     status_parser = slot_actions.add_parser("status", help="print whether the slot has an image and is running (JSON)")
     status_parser.set_defaults(handler=lambda layout, args: print_json(slot_status(layout, args.slot_number)))
