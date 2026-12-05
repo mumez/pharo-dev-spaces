@@ -573,3 +573,30 @@ def test_overlay_script_keeps_projects_not_overlaid_registered_as_local(tmp_path
 
     assert "#( 'RepoA' 'tonel:///home/me/git/RepoA/src' )" in script
     assert f"projects := #( #( 'RepoB' 'tonel://{tmp_path}' #( 'default' ) ) )." in script
+
+
+@pytest.mark.pharo
+def test_overlay_keeps_the_snapshot_copy_of_a_local_dependency_it_does_not_reload(pharo_layout, tmp_path):
+    """Overlaying only B onto a snapshot keeps the snapshot's A instead of loading A from the URL B references."""
+    from pds.pharo import run_pharo
+    from tests.test_snapshot import (
+        build_probe_snapshot_with_deleted_sources,
+        describe_probe_image_script,
+        extract_probe_sources,
+    )
+
+    image_dir, projects = build_probe_snapshot_with_deleted_sources(pharo_layout, tmp_path)
+    result_file = tmp_path / "result.txt"
+    script = tmp_path / "overlay.st"
+    overlaid = extract_probe_sources(tmp_path / "pds-overlay-second", projects[1:])
+    script.write_text(
+        slot.overlay_script(overlaid, projects, None, image_dir) + describe_probe_image_script(result_file)
+    )
+    run_pharo(pharo_layout, image_dir / "Pharo.image", script, port=8097, timeout=120, save=True)
+
+    a_selectors, *registered_repositories = result_file.read_text().splitlines()
+    assert a_selectors == "local"
+    assert sorted(registered_repositories) == [
+        f"tonel://{tmp_path}/repos/PdsProbeA/src",
+        f"tonel://{tmp_path}/repos/PdsProbeB/src",
+    ]

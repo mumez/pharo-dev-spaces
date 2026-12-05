@@ -392,8 +392,23 @@ BaselineOf{name} >> baseline: spec [
 """
 
 
-def write_dependent_probe_repository(src_dir, name, depends_on=None):
-    """An empty package `name`; with `depends_on` (baseline name, repository URL), its baseline references it."""
+DEPENDENT_TONEL_CLASS = """Class {{
+	#name : '{name}',
+	#superclass : 'Object',
+	#category : '{name}',
+	#package : '{name}'
+}}
+
+{{ #category : 'probe' }}
+{name} >> {selector} [
+	^ 1
+]
+"""
+
+
+def write_dependent_probe_repository(src_dir, name, depends_on=None, selector=None):
+    """Package `name`, holding class `name` with `selector` if given (else empty);
+    with `depends_on` (baseline name, repository URL), its baseline references it."""
     for package in (f"BaselineOf{name}", name):
         (src_dir / package).mkdir(parents=True, exist_ok=True)
         (src_dir / package / "package.st").write_text(f"Package {{ #name : '{package}' }}\n")
@@ -403,13 +418,27 @@ def write_dependent_probe_repository(src_dir, name, depends_on=None):
     (src_dir / f"BaselineOf{name}" / f"BaselineOf{name}.class.st").write_text(
         DEPENDENT_TONEL_BASELINE.format(name=name, dependencies=dependencies)
     )
+    if selector:
+        (src_dir / name / f"{name}.class.st").write_text(DEPENDENT_TONEL_CLASS.format(name=name, selector=selector))
 
 
-@pytest.mark.pharo
-def test_loading_a_project_again_after_its_previous_sources_were_deleted(pharo_layout, tmp_path):
-    """A dependency loaded from a deleted temp dir is resolved through its working tree, not the stale path.
+def extract_probe_sources(extract_root, loaded_projects):
+    """Copy each project's working-tree srcDir under `extract_root`, as fetch_project_sources does."""
+    import shutil
 
-    B references A by another URL (standing in for github://...), so Metacello keeps the loaded A (useLoaded)."""
+    sources = []
+    for project in loaded_projects:
+        src_path = extract_root / project["baseline"] / "src"
+        shutil.copytree(Path(project["repository"]) / "src", src_path)
+        sources.append(FetchedSource(project, "sha", src_path))
+    return sources
+
+
+def build_probe_snapshot_with_deleted_sources(pharo_layout, tmp_path):
+    """An image with PdsProbeA and PdsProbeB loaded from a since-deleted temp dir, like snapshots/current.
+
+    B references A by another URL (standing in for github://...) holding a different A (`remote`
+    instead of the working tree's `local`), so resolving A to that URL is visible in the image."""
     import shutil
 
     from pds.image_dir import copy_image
@@ -418,40 +447,51 @@ def test_loading_a_project_again_after_its_previous_sources_were_deleted(pharo_l
     image_dir = tmp_path / "image"
     copy_image(pharo_layout, pharo_layout.plain_dir, image_dir)
     remote_a_src = tmp_path / "remote" / "PdsProbeA" / "src"
-    write_dependent_probe_repository(remote_a_src, "PdsProbeA")
+    write_dependent_probe_repository(remote_a_src, "PdsProbeA", selector="remote")
     projects = []
-    for name, depends_on in (("PdsProbeA", None), ("PdsProbeB", ("PdsProbeA", f"tonel://{remote_a_src}"))):
+    for name, depends_on, selector in (
+        ("PdsProbeA", None, "local"),
+        ("PdsProbeB", ("PdsProbeA", f"tonel://{remote_a_src}"), None),
+    ):
         working_tree = tmp_path / "repos" / name
-        write_dependent_probe_repository(working_tree / "src", name, depends_on)
+        write_dependent_probe_repository(working_tree / "src", name, depends_on, selector)
         projects.append({"repository": str(working_tree), "baseline": name, "srcDir": "src", "groups": ["default"]})
-
-    def extracted_sources(extract_root, loaded_projects):
-        sources = []
-        for project in loaded_projects:
-            src_path = extract_root / project["baseline"] / "src"
-            shutil.copytree(Path(project["repository"]) / "src", src_path)
-            sources.append(FetchedSource(project, "sha", src_path))
-        return sources
-
     first_extract_root = tmp_path / "pds-sources-first"
     script = tmp_path / "load.st"
-    script.write_text(snapshot.load_script(extracted_sources(first_extract_root, projects), projects))
+    script.write_text(snapshot.load_script(extract_probe_sources(first_extract_root, projects), projects))
     run_pharo(pharo_layout, image_dir / "Pharo.image", script, port=8097, timeout=120, save=True)
     shutil.rmtree(first_extract_root)
+    return image_dir, projects
 
-    second_extract_root = tmp_path / "pds-sources-second"
-    result_file = tmp_path / "result.txt"
-    script.write_text(
-        snapshot.load_script(extracted_sources(second_extract_root, projects[1:]), projects)
-        + f"\n'{result_file}' asFileReference ensureDelete; writeStreamDo: [ :s | "
+
+def describe_probe_image_script(result_file):
+    """Writes A's selectors, then the registered repository of each PdsProbe project, one per line."""
+    return (
+        f"\n'{result_file}' asFileReference ensureDelete; writeStreamDo: [ :s | "
+        "s nextPutAll: ((Smalltalk at: #PdsProbeA) selectors sorted joinUsing: ' '). "
         "(MetacelloProjectRegistration registry projects select: [ :each | "
         "each name beginsWith: 'PdsProbe' ]) do: [ :each | "
-        "s nextPutAll: each repositoryDescriptions first ] separatedBy: [ s cr ] ]."
+        "s cr; nextPutAll: each repositoryDescriptions first ] ]."
+    )
+
+
+@pytest.mark.pharo
+def test_loading_a_project_again_after_its_previous_sources_were_deleted(pharo_layout, tmp_path):
+    """A dependency loaded from a deleted temp dir is resolved through its working tree, not the stale path."""
+    from pds.pharo import run_pharo
+
+    image_dir, projects = build_probe_snapshot_with_deleted_sources(pharo_layout, tmp_path)
+    result_file = tmp_path / "result.txt"
+    script = tmp_path / "load.st"
+    script.write_text(
+        snapshot.load_script(extract_probe_sources(tmp_path / "pds-sources-second", projects[1:]), projects)
+        + describe_probe_image_script(result_file)
     )
     run_pharo(pharo_layout, image_dir / "Pharo.image", script, port=8097, timeout=120, save=True)
 
-    registered_repositories = sorted(result_file.read_text().splitlines())
-    assert registered_repositories == [
+    a_selectors, *registered_repositories = result_file.read_text().splitlines()
+    assert a_selectors == "local"
+    assert sorted(registered_repositories) == [
         f"tonel://{tmp_path}/repos/PdsProbeA/src",
         f"tonel://{tmp_path}/repos/PdsProbeB/src",
     ]

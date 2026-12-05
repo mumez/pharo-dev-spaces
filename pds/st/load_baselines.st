@@ -7,6 +7,10 @@
  the local projects never keep it: before loading they are set to the working trees (dropping the deleted paths an
  earlier build left in the image), and the projects being loaded are locked to this load's sources, so a dependency
  resolves to them; after loading, before the image is saved, they are set back to the working trees.
+ `register` alone keeps an existing lock, so each project is unlocked first; otherwise the saved image would
+ keep every local project locked at its working tree.
+ This relies on Metacello lock/register scripting as fixed upstream in July 2025 (pharo-project/pharo #18377,
+ #18395; broken since Pharo 10 per #14130), verified on Pharo 14 (build 788). An older base image may make it fail.
  Iceberg repositories in the (deleted) pharo-local/iceberg cache are forgotten before loading, so stale
  registrations from the base image do not break the load, and after loading, before the image is saved.
  A package modified in the image is overwritten by the loaded version: the MCMergeOrLoadWarning dialog
