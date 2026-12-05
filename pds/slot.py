@@ -332,7 +332,7 @@ def overlay_slot(layout, slot_number, *, ref_specs, load_saved, run_tests):
             copy_image(layout, layout.current_snapshot_dir, staging_dir)
             script_path = staging_dir / OVERLAY_SCRIPT_FILE_NAME
             ordered = sources_in_project_order(projects, fetched)
-            script_path.write_text(overlay_script(ordered, test_sources, staging_dir))
+            script_path.write_text(overlay_script(ordered, projects, test_sources, staging_dir))
             try:
                 run_pharo(
                     layout,
@@ -374,8 +374,8 @@ def sources_in_project_order(projects, sources):
     return sorted(sources, key=lambda source: order[source.project["repository"]])
 
 
-def overlay_script(overlaid_sources, test_sources, staging_dir):
-    script = load_script(overlaid_sources)
+def overlay_script(overlaid_sources, projects, test_sources, staging_dir):
+    script = load_script(overlaid_sources, projects)
     if test_sources is None:
         return script
     test_script = render_template_file(

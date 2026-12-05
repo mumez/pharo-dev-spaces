@@ -5,6 +5,7 @@ import json
 import tarfile
 import tempfile
 from datetime import datetime
+from pathlib import Path
 
 from pds.image_dir import copy_image, image_path, remove_iceberg_cache, staged_replacement
 from pds.pharo import build_sis_port, run_pharo
@@ -33,13 +34,20 @@ class SnapshotTestFailure(SnapshotBuildError):
         self.result = result
 
 
-def load_script(fetched_sources):
+def working_tree_url(project):
+    return f"tonel://{Path(project['repository']) / project['srcDir']}"
+
+
+def load_script(fetched_sources, projects):
+    """Load `fetched_sources`; every project in `projects` (all of st-projects.json) counts as local, and its
+    Metacello registration is left pointing at its working tree, since the fetched sources are deleted after loading."""
     return render_template_file(
         "load_baselines.st",
         PROJECTS=[
             [source.project["baseline"], f"tonel://{source.src_path}", source.project["groups"]]
             for source in fetched_sources
         ],
+        LOCAL_PROJECTS=[[project["baseline"], working_tree_url(project)] for project in projects],
         FORGET_ICEBERG_CACHE_REPOSITORIES_SCRIPT=str(FORGET_ICEBERG_CACHE_REPOSITORIES_SCRIPT),
     )
 
@@ -54,13 +62,13 @@ def test_packages(fetched_sources):
     ]
 
 
-def build_script(fetched_sources, build_dir):
+def build_script(fetched_sources, projects, build_dir):
     test_script = render_template_file(
         "run_tests.st",
         TEST_PACKAGES=test_packages(fetched_sources),
         RESULTS_FILE=str(build_dir / TEST_RESULTS_FILE_NAME),
     )
-    return load_script(fetched_sources) + "\n" + test_script
+    return load_script(fetched_sources, projects) + "\n" + test_script
 
 
 def read_test_results(build_dir):
@@ -131,7 +139,7 @@ def build_snapshot(layout, full=False, built_at=None):
         with staged_replacement(layout.current_snapshot_dir, force=True) as build_dir:
             copy_image(layout, origin_dir, build_dir)
             script = build_dir / BUILD_SCRIPT_FILE_NAME
-            script.write_text(build_script(fetched_sources, build_dir))
+            script.write_text(build_script(fetched_sources, projects, build_dir))
             run_pharo(
                 layout, image_path(build_dir), script, port=build_sis_port(), timeout=BUILD_TIMEOUT_SECONDS, save=True
             )
