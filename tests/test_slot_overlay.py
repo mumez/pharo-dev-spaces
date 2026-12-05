@@ -7,12 +7,18 @@ from pds import cli, slot
 from pds.cli import build_parser
 from pds.pharo import PharoRunError, PortInUseError
 from pds.slot import parse_ref_spec, resolve_project, resolve_ref_specs, slot_dir, validate_saved_refs
+from pds.sources import FetchedSource
 from tests.test_image_dir import make_image_dir
 from tests.test_sources import cloned_repository_on, git
 
 REPO_A = {"repository": "/home/me/git/RepoA", "baseline": "RepoA", "srcDir": "src", "groups": ["default"]}
 REPO_B = {"repository": "/home/me/git/RepoB", "baseline": "RepoB", "srcDir": "src", "groups": ["default"]}
 PROJECTS = [REPO_A, REPO_B]
+
+
+def loaded_projects_line(script):
+    """The `projects := ...` line of load_baselines.st: the projects the script loads."""
+    return next(line for line in script.splitlines() if line.startswith("projects := "))
 
 
 def test_ref_spec_splits_on_the_first_colon_and_strips_origin_prefix():
@@ -260,8 +266,8 @@ def test_overlay_loads_only_the_named_repository_and_records_the_fetched_sha(lay
     ]
     assert result["savedRefs"] == [{"repository": str(cloned["clone"]), "ref": "feature/xxx"}]
     assert result["origin"]["snapshot"] == "2026-11-04"
-    assert "RepoA" in runs[0]["script"]
-    assert "RepoB" not in runs[0]["script"]
+    assert "RepoA" in loaded_projects_line(runs[0]["script"])
+    assert "RepoB" not in loaded_projects_line(runs[0]["script"])
     assert runs[0]["port"] == 8096
     assert runs[0]["timeout"] == 3600
     assert runs[0]["save"] is True
@@ -434,7 +440,7 @@ def test_overlay_tests_packages_from_the_fetched_branch_and_the_manifest_sha(lay
     assert "NewPkg" not in script
     assert "BaselineOfRepoA" not in script
     assert ".hidden" not in script
-    assert "'RepoB'" not in script
+    assert "'RepoB'" not in loaded_projects_line(script)
     result = json.loads(stdout)
     assert result["tests"] == passed
     assert result["loaded"] is True
@@ -559,3 +565,38 @@ def test_running_slot_is_rejected_before_an_overlay(layout, monkeypatch, capsys)
     assert stdout == ""
     assert "pds slot 1 down" in stderr
     assert (image_dir / "Pharo.image").read_text() == "dirty"
+
+
+def test_overlay_script_keeps_projects_not_overlaid_registered_as_local(tmp_path):
+    """A dependency the overlay does not reload resolves to the snapshot's copy, registered at its working tree."""
+    script = slot.overlay_script([FetchedSource(REPO_B, "sha", tmp_path)], PROJECTS, None, tmp_path)
+
+    assert "#( 'RepoA' 'tonel:///home/me/git/RepoA/src' )" in script
+    assert f"projects := #( #( 'RepoB' 'tonel://{tmp_path}' #( 'default' ) ) )." in script
+
+
+@pytest.mark.pharo
+def test_overlay_keeps_the_snapshot_copy_of_a_local_dependency_it_does_not_reload(pharo_layout, tmp_path):
+    """Overlaying only B onto a snapshot keeps the snapshot's A instead of loading A from the URL B references."""
+    from pds.pharo import run_pharo
+    from tests.test_snapshot import (
+        build_probe_snapshot_with_deleted_sources,
+        describe_probe_image_script,
+        extract_probe_sources,
+    )
+
+    image_dir, projects = build_probe_snapshot_with_deleted_sources(pharo_layout, tmp_path)
+    result_file = tmp_path / "result.txt"
+    script = tmp_path / "overlay.st"
+    overlaid = extract_probe_sources(tmp_path / "pds-overlay-second", projects[1:])
+    script.write_text(
+        slot.overlay_script(overlaid, projects, None, image_dir) + describe_probe_image_script(result_file)
+    )
+    run_pharo(pharo_layout, image_dir / "Pharo.image", script, port=8097, timeout=120, save=True)
+
+    a_selectors, *registered_repositories = result_file.read_text().splitlines()
+    assert a_selectors == "local"
+    assert sorted(registered_repositories) == [
+        f"tonel://{tmp_path}/repos/PdsProbeA/src",
+        f"tonel://{tmp_path}/repos/PdsProbeB/src",
+    ]
