@@ -202,16 +202,32 @@ def test_incremental_build_requires_current_snapshot(build_layout):
 
 def test_load_script_forgets_iceberg_cache_repositories_before_and_after_loading(tmp_path):
     """remove_iceberg_cache deletes their clones: stale registrations break loading the same packages again."""
-    script = snapshot.load_script([FetchedSource(PROJECT, "abc123", tmp_path)])
+    script = snapshot.load_script([FetchedSource(PROJECT, "abc123", tmp_path)], [PROJECT])
 
     forget = f"'{FORGET_ICEBERG_CACHE_REPOSITORIES_SCRIPT}' asFileReference fileIn."
-    load = script.index("Metacello new")
+    load = script.index("Metacello new\n")
     assert script.index(forget) < load < script.rindex(forget)
+
+
+def test_load_script_keeps_every_local_project_registered_at_its_working_tree_around_the_load(tmp_path):
+    """The fetched sources are deleted after the build: a registration keeping them breaks the next load."""
+    other_project = {"repository": "/repos/Stick", "baseline": "Stick", "srcDir": "repository", "groups": ["default"]}
+    script = snapshot.load_script([FetchedSource(PROJECT, "abc123", tmp_path)], [PROJECT, other_project])
+
+    assert (
+        "localProjects := #( #( 'Historia' 'tonel:///repos/Historia/src' ) #( 'Stick' 'tonel:///repos/Stick/repository' ) )."
+        in script
+    )
+    assert f"projects := #( #( 'Historia' 'tonel://{tmp_path}' #( 'default' ) ) )." in script
+    register = "registerLocalProjectsAtWorkingTrees value."
+    lock = "projects do: [ :each | Metacello new baseline: (each at: 1); repository: (each at: 2); lock ]."
+    load = script.index("Metacello new\n")
+    assert script.index(register) < script.index(lock) < load < script.rindex(register)
 
 
 def test_load_script_loads_over_packages_modified_in_the_image(tmp_path):
     """A headless image would block forever on the MCMergeOrLoadWarning dialog."""
-    script = snapshot.load_script([FetchedSource(PROJECT, "abc123", tmp_path)])
+    script = snapshot.load_script([FetchedSource(PROJECT, "abc123", tmp_path)], [PROJECT])
 
     assert "on: MCMergeOrLoadWarning do: [ :warning | warning load ]" in script
 
@@ -265,6 +281,10 @@ def write_probe_repository(src_dir, selectors, extra_packages=()):
     (src_dir / "PdsProbe" / "PdsProbe.class.st").write_text(TONEL_CLASS.format(methods=methods))
 
 
+def probe_project(src_dir):
+    return {"repository": str(src_dir.parent), "baseline": "PdsProbe", "srcDir": src_dir.name, "groups": ["default"]}
+
+
 @pytest.mark.pharo
 def test_reloading_a_baseline_applies_changed_methods_and_baseline(pharo_layout, tmp_path):
     from pds.image_dir import copy_image
@@ -275,11 +295,11 @@ def test_reloading_a_baseline_applies_changed_methods_and_baseline(pharo_layout,
     src_dir = tmp_path / "src"
     result_file = tmp_path / "result.txt"
     script = tmp_path / "load.st"
-    probe_source = FetchedSource({"baseline": "PdsProbe", "groups": ["default"]}, "sha", src_dir)
+    probe_source = FetchedSource(probe_project(src_dir), "sha", src_dir)
 
     def load_and_describe_image():
         script.write_text(
-            snapshot.load_script([probe_source])
+            snapshot.load_script([probe_source], [probe_source.project])
             + f"\n'{result_file}' asFileReference ensureDelete; writeStreamDo: [ :s | "
             "s nextPutAll: ((Smalltalk at: #PdsProbe) selectors sorted joinUsing: ' '); cr; "
             "print: (PackageOrganizer default hasPackage: 'PdsProbe-Added') ]."
@@ -317,7 +337,7 @@ def test_load_script_forgets_only_repositories_registered_inside_the_iceberg_cac
     script.write_text(register)
     run_pharo(pharo_layout, image_dir / "Pharo.image", script, port=8097, timeout=120, save=True)
     script.write_text(
-        snapshot.load_script([FetchedSource({"baseline": "PdsProbe", "groups": ["default"]}, "sha", src_dir)])
+        snapshot.load_script([FetchedSource(probe_project(src_dir), "sha", src_dir)], [probe_project(src_dir)])
         + f"\n'{result_file}' asFileReference ensureDelete; writeStreamDo: [ :s | "
         "s nextPutAll: ((IceRepository registry collect: [ :each | each name ]) asArray "
         "select: [ :each | each beginsWith: 'Pds' ]) sorted asArray printString ]."
@@ -338,19 +358,140 @@ def test_reloading_a_baseline_replaces_a_package_modified_in_the_image(pharo_lay
     src_dir = tmp_path / "src"
     result_file = tmp_path / "result.txt"
     script = tmp_path / "load.st"
-    probe_source = FetchedSource({"baseline": "PdsProbe", "groups": ["default"]}, "sha", src_dir)
+    probe_source = FetchedSource(probe_project(src_dir), "sha", src_dir)
     write_probe_repository(src_dir, ["kept"])
     script.write_text(
-        snapshot.load_script([probe_source])
+        snapshot.load_script([probe_source], [probe_source.project])
         + "\n(Smalltalk at: #PdsProbe) compile: 'changedInImage ^ 2' classified: 'probe'."
     )
     run_pharo(pharo_layout, image_dir / "Pharo.image", script, port=8097, timeout=120, save=True)
 
     write_probe_repository(src_dir, ["kept", "added"])
     script.write_text(
-        snapshot.load_script([probe_source]) + f"\n'{result_file}' asFileReference ensureDelete; writeStreamDo: [ :s | "
+        snapshot.load_script([probe_source], [probe_source.project])
+        + f"\n'{result_file}' asFileReference ensureDelete; writeStreamDo: [ :s | "
         "s nextPutAll: ((Smalltalk at: #PdsProbe) selectors sorted joinUsing: ' ') ]."
     )
     run_pharo(pharo_layout, image_dir / "Pharo.image", script, port=8097, timeout=60, save=True)
 
     assert result_file.read_text() == "added kept"
+
+
+DEPENDENT_TONEL_BASELINE = """Class {{
+	#name : 'BaselineOf{name}',
+	#superclass : 'BaselineOf',
+	#category : 'BaselineOf{name}',
+	#package : 'BaselineOf{name}'
+}}
+
+{{ #category : 'baselines' }}
+BaselineOf{name} >> baseline: spec [
+	<baseline>
+	spec for: #common do: [ {dependencies}spec package: '{name}' ]
+]
+"""
+
+
+DEPENDENT_TONEL_CLASS = """Class {{
+	#name : '{name}',
+	#superclass : 'Object',
+	#category : '{name}',
+	#package : '{name}'
+}}
+
+{{ #category : 'probe' }}
+{name} >> {selector} [
+	^ 1
+]
+"""
+
+
+def write_dependent_probe_repository(src_dir, name, depends_on=None, selector=None):
+    """Package `name`, holding class `name` with `selector` if given (else empty);
+    with `depends_on` (baseline name, repository URL), its baseline references it."""
+    for package in (f"BaselineOf{name}", name):
+        (src_dir / package).mkdir(parents=True, exist_ok=True)
+        (src_dir / package / "package.st").write_text(f"Package {{ #name : '{package}' }}\n")
+    dependencies = (
+        f"spec baseline: '{depends_on[0]}' with: [ spec repository: '{depends_on[1]}' ]. " if depends_on else ""
+    )
+    (src_dir / f"BaselineOf{name}" / f"BaselineOf{name}.class.st").write_text(
+        DEPENDENT_TONEL_BASELINE.format(name=name, dependencies=dependencies)
+    )
+    if selector:
+        (src_dir / name / f"{name}.class.st").write_text(DEPENDENT_TONEL_CLASS.format(name=name, selector=selector))
+
+
+def extract_probe_sources(extract_root, loaded_projects):
+    """Copy each project's working-tree srcDir under `extract_root`, as fetch_project_sources does."""
+    import shutil
+
+    sources = []
+    for project in loaded_projects:
+        src_path = extract_root / project["baseline"] / "src"
+        shutil.copytree(Path(project["repository"]) / "src", src_path)
+        sources.append(FetchedSource(project, "sha", src_path))
+    return sources
+
+
+def build_probe_snapshot_with_deleted_sources(pharo_layout, tmp_path):
+    """An image with PdsProbeA and PdsProbeB loaded from a since-deleted temp dir, like snapshots/current.
+
+    B references A by another URL (standing in for github://...) holding a different A (`remote`
+    instead of the working tree's `local`), so resolving A to that URL is visible in the image."""
+    import shutil
+
+    from pds.image_dir import copy_image
+    from pds.pharo import run_pharo
+
+    image_dir = tmp_path / "image"
+    copy_image(pharo_layout, pharo_layout.plain_dir, image_dir)
+    remote_a_src = tmp_path / "remote" / "PdsProbeA" / "src"
+    write_dependent_probe_repository(remote_a_src, "PdsProbeA", selector="remote")
+    projects = []
+    for name, depends_on, selector in (
+        ("PdsProbeA", None, "local"),
+        ("PdsProbeB", ("PdsProbeA", f"tonel://{remote_a_src}"), None),
+    ):
+        working_tree = tmp_path / "repos" / name
+        write_dependent_probe_repository(working_tree / "src", name, depends_on, selector)
+        projects.append({"repository": str(working_tree), "baseline": name, "srcDir": "src", "groups": ["default"]})
+    first_extract_root = tmp_path / "pds-sources-first"
+    script = tmp_path / "load.st"
+    script.write_text(snapshot.load_script(extract_probe_sources(first_extract_root, projects), projects))
+    run_pharo(pharo_layout, image_dir / "Pharo.image", script, port=8097, timeout=120, save=True)
+    shutil.rmtree(first_extract_root)
+    return image_dir, projects
+
+
+def describe_probe_image_script(result_file):
+    """Writes A's selectors, then the registered repository of each PdsProbe project, one per line."""
+    return (
+        f"\n'{result_file}' asFileReference ensureDelete; writeStreamDo: [ :s | "
+        "s nextPutAll: ((Smalltalk at: #PdsProbeA) selectors sorted joinUsing: ' '). "
+        "(MetacelloProjectRegistration registry projects select: [ :each | "
+        "each name beginsWith: 'PdsProbe' ]) do: [ :each | "
+        "s cr; nextPutAll: each repositoryDescriptions first ] ]."
+    )
+
+
+@pytest.mark.pharo
+def test_loading_a_project_again_after_its_previous_sources_were_deleted(pharo_layout, tmp_path):
+    """A dependency loaded from a deleted temp dir is resolved through its working tree, not the stale path."""
+    from pds.pharo import run_pharo
+
+    image_dir, projects = build_probe_snapshot_with_deleted_sources(pharo_layout, tmp_path)
+    result_file = tmp_path / "result.txt"
+    script = tmp_path / "load.st"
+    script.write_text(
+        snapshot.load_script(extract_probe_sources(tmp_path / "pds-sources-second", projects[1:]), projects)
+        + describe_probe_image_script(result_file)
+    )
+    run_pharo(pharo_layout, image_dir / "Pharo.image", script, port=8097, timeout=120, save=True)
+
+    a_selectors, *registered_repositories = result_file.read_text().splitlines()
+    assert a_selectors == "local"
+    assert sorted(registered_repositories) == [
+        f"tonel://{tmp_path}/repos/PdsProbeA/src",
+        f"tonel://{tmp_path}/repos/PdsProbeB/src",
+    ]

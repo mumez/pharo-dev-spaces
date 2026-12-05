@@ -165,6 +165,90 @@ def test_slot_number_outside_fixed_slots_is_rejected():
         build_parser().parse_args(["slot", "6", "up"])
 
 
+def command_help(capsys, *argv):
+    with pytest.raises(SystemExit) as caught:
+        build_parser().parse_args(list(argv))
+    assert caught.value.code == 0
+    return " ".join(capsys.readouterr().out.split())
+
+
+def write_slot_ports(root, slot_number, overrides):
+    slot_directory = root / "pds-root" / "slots" / f"slot{slot_number}"
+    slot_directory.mkdir(parents=True)
+    (slot_directory / "ports.json").write_text(json.dumps(overrides))
+
+
+def test_slot_up_help_names_the_default_sis_port(write_pds_json, capsys):
+    write_pds_json()
+
+    slot_1 = command_help(capsys, "slot", "1", "--help")
+    assert "(8087)" in slot_1
+    assert "(8087+N-1)" not in slot_1
+    assert "(8091)" in command_help(capsys, "slot", "5", "--help")
+    assert "(8087+N-1)" in command_help(capsys, "slot", "--help")
+    assert "(8087)" in command_help(capsys, "slot", "1", "up", "--help")
+
+
+def test_slot_up_help_uses_slot_start_port_from_pds_json(write_pds_json, capsys):
+    write_pds_json({"slotStartPort": 2002})
+
+    assert "(2003)" in command_help(capsys, "slot", "2", "--help")
+    assert "(2002+N-1)" in command_help(capsys, "slot", "--help")
+
+
+def test_slot_up_help_prefers_the_environment_over_pds_json(write_pds_json, monkeypatch, capsys):
+    write_pds_json({"slotStartPort": 2002})
+    monkeypatch.setenv("PDS_SLOT_START_PORT", "18087")
+
+    assert "(18087)" in command_help(capsys, "slot", "1", "--help")
+    assert "(18087+N-1)" in command_help(capsys, "slot", "--help")
+
+
+def test_slot_up_help_uses_the_ports_file_sis_port(write_pds_json, tmp_path, capsys):
+    write_pds_json({"slotStartPort": 2002})
+    write_slot_ports(tmp_path, 2, {"sis": 8188})
+
+    assert "(8188)" in command_help(capsys, "slot", "2", "--help")
+    assert "(8188)" in command_help(capsys, "slot", "2", "up", "--help")
+    assert "8188" not in command_help(capsys, "slot", "--help")
+
+
+def test_slot_up_help_keeps_the_computed_sis_port_when_only_ripple_is_overridden(write_pds_json, tmp_path, capsys):
+    write_pds_json({"slotStartPort": 2002})
+    write_slot_ports(tmp_path, 2, {"ripple": 9189})
+
+    assert "(2003)" in command_help(capsys, "slot", "2", "--help")
+
+
+def test_slot_up_help_falls_back_when_the_slot_start_port_is_invalid(write_pds_json, capsys):
+    write_pds_json({"slotStartPort": 64532})
+
+    listed = command_help(capsys, "slot", "2", "--help")
+    assert "(default 8086+N)" in listed
+    assert "stop the slot" in listed
+    assert "(default 8086+N)" in command_help(capsys, "slot", "--help")
+
+
+def test_slot_up_help_falls_back_when_the_ports_file_is_broken(write_pds_json, tmp_path, capsys):
+    write_pds_json()
+    slot_directory = tmp_path / "pds-root" / "slots" / "slot2"
+    slot_directory.mkdir(parents=True)
+    (slot_directory / "ports.json").write_text("{")
+
+    listed = command_help(capsys, "slot", "2", "--help")
+    assert "(default 8086+N)" in listed
+    assert "stop the slot" in listed
+    assert "(default 8086+N)" in command_help(capsys, "slot", "2", "up", "--help")
+    assert "(8087+N-1)" in command_help(capsys, "slot", "--help")
+
+
+def test_slot_up_help_falls_back_when_the_ports_file_has_an_unknown_key(write_pds_json, tmp_path, capsys):
+    write_pds_json()
+    write_slot_ports(tmp_path, 2, {"sisPort": 8187})
+
+    assert "(default 8086+N)" in command_help(capsys, "slot", "2", "--help")
+
+
 def run_cli(layout, monkeypatch, capsys, *argv):
     monkeypatch.setattr(cli.Layout, "default", classmethod(lambda cls: layout))
     assert cli.main(list(argv)) == 0
