@@ -1,6 +1,6 @@
 ---
 name: pharo-dev-spaces
-description: Operate pharo-dev-spaces (`pds`) at $PDS_HOME, which gives each coding-agent session its own Pharo image ("slot") — build/rebuild the base image (plain + dev-base), register projects in st-projects.json (local repos or cloned GitHub URLs), build/rebuild snapshots, reset/start (headless or GUI)/stop slots, launch claude / cursor-agent / opencode in a slot to do work there (fix a bug, run all tests, ...), and answer or troubleshoot anything about these (running slots, port conflicts, base Pharo version, snapshot contents). Use whenever the user mentions pds, slots, snapshots, the base image / dev-base, or st-projects.json, e.g. "clone <URL> and add it to the projects", "create a snapshot", "build the base image with Pharo 14", "reset slot 2 and start working", "review RepoA feature/xxx in a free slot", "run the tests in a free slot", "which slots are running?". Not for work inside an image you are already connected to (eval, import, test) or for BaselineOf dependencies.
+description: Operate pharo-dev-spaces (`pds`) at $PDS_HOME, which gives each coding-agent session its own Pharo image ("slot"): build the base image (plain + dev-base), register projects in st-projects.json, build snapshots, reset/start (headless or GUI)/stop slots, launch a coding agent in a slot to work there, point this session's smalltalk-interop MCP connection at a slot's image, and troubleshoot (running slots, port conflicts, Pharo version, snapshot contents). Use whenever the user mentions pds, slots, snapshots, the base image / dev-base, or st-projects.json, e.g. "clone <URL> and add it to the projects", "build the base image with Pharo 14", "reset slot 2 and start working", "run the tests (or review RepoA feature/xxx) in a free slot", "which slots are running?", "slot 2 is up, use it", "connect to slot 3" — or when MCP tools time out while the work belongs in a slot. Not for work inside an image you are already connected to (eval, import, test) or for BaselineOf dependencies.
 ---
 
 # pharo-dev-spaces (pds)
@@ -238,12 +238,31 @@ permission-bypassing flags (e.g. `--dangerously-skip-permissions`, `--approve-mc
 asked; if the log shows permission denials, report them and let the user decide.
 
 **No task given** (e.g. "start working in slot 2", "reset slot 2 and work in it") → an interactive session can't be opened from
-inside your session (pds `exec`s the agent, and your own MCP connection stays on its original
-port). Prepare and start the slot, then give the user the command to run in their terminal:
+inside your session (pds `exec`s the agent). Prepare and start the slot, then give the user the command to run in their terminal:
 
 ```bash
 uv run --project "$PDS_HOME" pds slot N claude --workdir <dir>
 ```
+
+If the user instead wants to keep working in this session against the slot, connect this session
+to it (next section).
+
+### Connecting this session to a slot
+
+When the user says a slot is up or names the slot to use (e.g. "slot 2 is up", "use slot 2")
+and you are going to use the smalltalk-interop MCP tools (eval,import, test, ...), 
+point the MCP connection at that slot. The connection does not follow slots by
+itself: it starts on `SIS_PORT` (default 8086) when the session starts.
+
+1. Get the slot's SIS port from `pds list-slots` (or `pds slot N status`): the `port` field. It
+   reflects `pds.json` and `ports.json` overrides, so don't compute it from `8086+N`. If the slot is
+   not `running`, tell the user and offer to start it (see "Preparing it").
+2. Call the smalltalk-interop MCP server's `reset_connection` tool with `port: <port>` (host defaults
+   to localhost). It switches the connection at runtime; no restart is needed.
+3. Verify with a trivial `eval` (e.g. `3 + 4`). Mention the slot and port to the user.
+
+If the MCP server has no `reset_connection` tool (older smalltalk-interop), tell the user to restart
+the session with `SIS_PORT=<port>`, or to start it with `pds slot N claude --workdir <dir>`, which sets the port for them.
 
 ### Other slot commands
 
