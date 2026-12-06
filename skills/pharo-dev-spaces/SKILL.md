@@ -250,7 +250,7 @@ to it (next section).
 ### Connecting this session to a slot
 
 When the user says a slot is up or names the slot to use (e.g. "slot 2 is up", "use slot 2")
-and you are going to use the smalltalk-interop MCP tools (eval,import, test, ...), 
+and you are going to use the smalltalk-interop MCP tools (eval, import, test, ...), 
 point the MCP connection at that slot. The connection does not follow slots by
 itself: it starts on `SIS_PORT` (default 8086) when the session starts.
 
