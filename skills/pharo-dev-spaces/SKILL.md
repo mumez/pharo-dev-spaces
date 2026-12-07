@@ -254,6 +254,11 @@ and you are going to use the smalltalk-interop MCP tools (eval, import, test, ..
 point the MCP connection at that slot. The connection does not follow slots by
 itself: it starts on `SIS_PORT` (default 8086) when the session starts.
 
+If the user did not name a slot, look for `pds-context.json` in the working directory: `pds slot N
+<agent>` writes it there (`slot`, `sisPort`, `pdsRoot`, `agent`, `updatedAt`). It is only a hint —
+it is never deleted, so it may be stale — so still confirm the slot in step 1 (run `pds` from
+`pdsRoot`) before connecting.
+
 1. Get the slot's SIS port from `pds list-slots` (or `pds slot N status`): the `port` field. It
    reflects `pds.json` and `ports.json` overrides, so don't compute it from `8086+N`. If the slot is
    not `running`, tell the user and offer to start it (see "Preparing it").
