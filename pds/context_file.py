@@ -22,7 +22,7 @@ def write_pds_context(workdir, *, agent, slot_number, pds_root, sis_port):
     workdir = Path(workdir).resolve()
     path = workdir / CONTEXT_FILE_NAME
     if not path.resolve().is_relative_to(workdir):
-        raise FileExistsError(f"{path}: a symlink resolves it outside the workdir")
+        raise ValueError(f"{path}: a symlink resolves it outside the workdir")
     context = {
         "agent": agent,
         "slot": f"slot{slot_number}",
@@ -53,7 +53,8 @@ def exclude_from_git(workdir):
         return
     exclude_file = Path(workdir) / result.stdout.strip()
     existing = exclude_file.read_text() if exclude_file.exists() else ""
-    if CONTEXT_FILE_NAME in existing.splitlines():
+    # Whole-line match; git ignores trailing spaces in exclude patterns.
+    if any(line.rstrip() == CONTEXT_FILE_NAME for line in existing.splitlines()):
         return
     exclude_file.parent.mkdir(parents=True, exist_ok=True)
     separator = "" if existing == "" or existing.endswith("\n") else "\n"

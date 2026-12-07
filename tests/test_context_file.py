@@ -63,7 +63,7 @@ def test_write_pds_context_refuses_a_symlink_resolving_outside_the_workdir(tmp_p
     outside.write_text("keep")
     (workdir / CONTEXT_FILE_NAME).symlink_to(outside)
 
-    with pytest.raises(FileExistsError, match="outside the workdir"):
+    with pytest.raises(ValueError, match="outside the workdir"):
         write_pds_context(workdir, agent="claude", slot_number=1, pds_root=tmp_path, sis_port=8087)
 
     assert outside.read_text() == "keep"
@@ -105,6 +105,26 @@ def test_exclude_from_git_keeps_existing_lines_without_a_trailing_newline(tmp_pa
     exclude_from_git(tmp_path)
 
     assert (tmp_path / ".git" / "info" / "exclude").read_text() == f"*.log\n{CONTEXT_FILE_NAME}\n"
+
+
+def test_exclude_from_git_ignores_lines_that_only_contain_the_name(tmp_path):
+    git_init(tmp_path)
+    exclude = tmp_path / ".git" / "info" / "exclude"
+    exclude.write_text(f"# {CONTEXT_FILE_NAME} is written by pds\n{CONTEXT_FILE_NAME}.old\n")
+
+    exclude_from_git(tmp_path)
+
+    assert exclude.read_text().splitlines()[-1] == CONTEXT_FILE_NAME
+
+
+def test_exclude_from_git_treats_a_line_with_trailing_spaces_as_already_excluded(tmp_path):
+    git_init(tmp_path)
+    exclude = tmp_path / ".git" / "info" / "exclude"
+    exclude.write_text(f"{CONTEXT_FILE_NAME}  \n")
+
+    exclude_from_git(tmp_path)
+
+    assert exclude.read_text() == f"{CONTEXT_FILE_NAME}  \n"
 
 
 def test_exclude_from_git_does_nothing_outside_a_git_repository(tmp_path, monkeypatch):
