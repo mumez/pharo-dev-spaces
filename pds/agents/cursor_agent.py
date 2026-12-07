@@ -71,6 +71,7 @@ def launch(layout, slot_number, arguments, workdir=None, approve_mcps=False):
         layout,
         slot_number,
         lambda resolved: cursor_agent_command(resolved, arguments, approve_mcps=approve_mcps),
+        agent="cursor-agent",
         workdir=workdir,
         prepare=lambda layout, slot_number, resolved: write_cursor_mcp_config(resolved),
     )

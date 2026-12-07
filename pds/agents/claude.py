@@ -57,6 +57,7 @@ def launch(layout, slot_number, arguments, workdir=None):
         layout,
         slot_number,
         ["claude", *arguments],
+        agent="claude",
         workdir=workdir,
         chdir=True,
         preflight=_warn_unless_smalltalk_dev_plugin_follows_sis_port,

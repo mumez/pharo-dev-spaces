@@ -30,6 +30,7 @@ Other features:
 
 - **Fast, cheap slots.** A slot copies only the image and changes files. The VM and the sources file are shared, so a reset writes little to disk.
 - **Many images without much build time or disk space.** Several pds roots can share one plain image and dev-base (see [Linking pds roots](#linking-pds-roots)); snapshots build incrementally from the previous one.
+- **Workdirs remember their slot.** Launching an agent writes `pds-context.json` (agent, slot, pds root, SIS port) in its workdir, so another agent or a reviewer can later find the slot it worked against (see [Launching coding agents](docs/commands.md#launching-coding-agents)).
 - **Operated by your coding agent.** An [Agent Skill](#coding-agent-skill) lets you ask your agent in plain language ("create a snapshot", "run the tests in a free slot") and it runs pds for you.
 
 ## Installation

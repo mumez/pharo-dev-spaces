@@ -63,6 +63,7 @@ def launch(layout, slot_number, arguments, workdir=None):
         layout,
         slot_number,
         ["opencode", *arguments],
+        agent="opencode",
         workdir=workdir,
         prepare=lambda layout, slot_number, resolved: write_opencode_mcp_config(resolved),
         chdir=True,
