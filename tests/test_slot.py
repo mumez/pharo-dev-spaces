@@ -345,6 +345,22 @@ def test_start_slot_gui_launches_pharo_ui_on_slot_port(layout, launches):
     assert (slot_dir(layout, 2) / "pharo.pid").read_text() == "4242"
 
 
+def test_start_slot_gui_opens_agentic_browser_when_asked(layout, launches):
+    make_image_dir(slot_dir(layout, 2))
+
+    start_slot(layout, 2, gui=True, open_agentic_browser=True)
+
+    command, kwargs = launches[0]
+    assert command == [
+        str(layout.plain_dir / "pharo-ui"),
+        str(slot_dir(layout, 2) / "Pharo.image"),
+        "eval",
+        "AgenticBrowser open",
+    ]
+    assert kwargs["env"]["PHARO_SIS_PORT"] == "8088"
+    assert (slot_dir(layout, 2) / "pharo.pid").read_text() == "4242"
+
+
 def test_stop_slot_terminates_the_whole_process_group(layout):
     sleeper = subprocess.Popen(["bash", "-c", "sleep 60 & wait"], start_new_session=True)
     write_pid(layout, 1, sleeper.pid)
