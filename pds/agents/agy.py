@@ -67,6 +67,7 @@ def launch(layout, slot_number, arguments, workdir=None):
         layout,
         slot_number,
         ["agy", *arguments],
+        agent="agy",
         workdir=workdir,
         prepare=prepare,
         chdir=True,

@@ -48,6 +48,7 @@ def launch(layout, slot_number, arguments, workdir=None):
         layout,
         slot_number,
         lambda resolved: codex_command(resolved, sis_port, arguments),
+        agent="codex",
         workdir=workdir,
     )
 

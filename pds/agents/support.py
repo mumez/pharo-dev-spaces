@@ -2,7 +2,7 @@
 
 import argparse
 
-from pds import mcp_config
+from pds import context_file, mcp_config
 
 
 def without_leading_double_dash(arguments):
@@ -45,8 +45,11 @@ def register_agent(
     return parser
 
 
-def run_agent(layout, slot_number, command, *, workdir=None, prepare=None, chdir=False, preflight=None):
-    """Warn, resolve the workdir, optionally prepare and chdir, then exec with the slot's SIS_PORT.
+def run_agent(layout, slot_number, command, *, agent, workdir=None, prepare=None, chdir=False, preflight=None):
+    """Warn, resolve the workdir, record pds-context.json, optionally prepare and chdir, then exec.
+
+    `agent` is the `pds slot N <agent>` subcommand name written to pds-context.json.
+    The agent runs with the slot's SIS_PORT.
 
     `command` is an argv list, or a function of the resolved workdir that returns one.
     `os.chdir`, `os.execvp`, and `os.getcwd` go through `pds.mcp_config.os`.
@@ -55,6 +58,7 @@ def run_agent(layout, slot_number, command, *, workdir=None, prepare=None, chdir
     if preflight is not None:
         preflight()
     resolved = mcp_config.agent_workdir(workdir)
+    context_file.record_pds_context(layout, slot_number, agent, resolved)
     if prepare is not None:
         prepare(layout, slot_number, resolved)
     if chdir:
