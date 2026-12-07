@@ -85,6 +85,7 @@ pds slot 1 reset --ref RepoA:feature/xxx --no-test
 pds slot 1 reset --clear-refs  # drop refs.json and recreate a clean copy
 pds slot 2 up                  # start headless (SIS on 8088)
 pds slot 2 gui                 # or start with the GUI (pharo-ui) on the same ports
+pds slot 2 gui --agentic-browser  # GUI, and evaluate `AgenticBrowser open` at startup
 pds slot 2 claude              # run Claude Code with MCP pointed at slot2
 pds slot 2 down                # stop
 ```
@@ -129,7 +130,7 @@ pds slot 2 codex -- -p "/st-eval Smalltalk version"
 
 **Codex CLI** — `slot N codex [--workdir DIR]` passes `--cd DIR` and injects the smalltalk-dev MCP servers with repeated Codex `--config` overrides. The slot's SIS port is passed explicitly to `smalltalk-interop`; existing Codex user and project configuration remains available.
 
-**AgenticBrowser** — [AgenticBrowser](https://github.com/mumez/pharo-agentic-browser) is built into dev-base, so every slot image has it. Start the slot with the Pharo UI using `pds slot N gui`, then evaluate `AgenticBrowser open` in a Playground to open it. Use it if you prefer working in a GUI, or to hand context to the agent interactively with screenshots and code mentions while you develop.
+**AgenticBrowser** — [AgenticBrowser](https://github.com/mumez/pharo-agentic-browser) is built into dev-base, so every slot image has it. `pds slot N gui --agentic-browser` starts the Pharo UI and evaluates `AgenticBrowser open`. `pds slot N gui` starts the UI without it; evaluate `AgenticBrowser open` in a Playground to open it afterwards. The flag exists only on `gui`, not on `up`. Use it if you prefer working in a GUI, or to hand context to the agent interactively with screenshots and code mentions while you develop.
 
 ### Slot status
 

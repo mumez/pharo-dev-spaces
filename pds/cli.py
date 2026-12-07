@@ -132,7 +132,16 @@ def build_parser():
     status_parser.set_defaults(handler=lambda layout, args: print_json(slot_status(layout, args.slot_number)))
 
     gui_parser = slot_actions.add_parser("gui", help="start the slot with pharo-ui (interactive development)")
-    gui_parser.set_defaults(handler=lambda layout, args: start_slot(layout, args.slot_number, gui=True))
+    gui_parser.add_argument(
+        "--agentic-browser",
+        action="store_true",
+        help="evaluate AgenticBrowser open when the GUI starts",
+    )
+    gui_parser.set_defaults(
+        handler=lambda layout, args: start_slot(
+            layout, args.slot_number, gui=True, open_agentic_browser=args.agentic_browser
+        )
+    )
 
     register_slot_agents(slot_actions)
 

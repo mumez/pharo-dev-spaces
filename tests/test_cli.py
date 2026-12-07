@@ -165,6 +165,45 @@ def test_slot_number_outside_fixed_slots_is_rejected():
         build_parser().parse_args(["slot", "6", "up"])
 
 
+def test_slot_gui_agentic_browser_flag_opens_it_on_start(monkeypatch):
+    launches = []
+    monkeypatch.setattr(
+        cli,
+        "start_slot",
+        lambda layout, slot_number, gui=False, open_agentic_browser=False: launches.append(
+            (slot_number, gui, open_agentic_browser)
+        ),
+    )
+    args = build_parser().parse_args(["slot", "2", "gui", "--agentic-browser"])
+
+    args.handler(None, args)
+
+    assert launches == [(2, True, True)]
+
+
+def test_slot_gui_without_the_flag_does_not_open_agentic_browser(monkeypatch):
+    launches = []
+    monkeypatch.setattr(
+        cli,
+        "start_slot",
+        lambda layout, slot_number, gui=False, open_agentic_browser=False: launches.append(
+            (slot_number, gui, open_agentic_browser)
+        ),
+    )
+    args = build_parser().parse_args(["slot", "2", "gui"])
+
+    args.handler(None, args)
+
+    assert launches == [(2, True, False)]
+
+
+def test_slot_up_rejects_the_agentic_browser_flag():
+    with pytest.raises(SystemExit) as caught:
+        build_parser().parse_args(["slot", "2", "up", "--agentic-browser"])
+
+    assert caught.value.code != 0
+
+
 def command_help(capsys, *argv):
     with pytest.raises(SystemExit) as caught:
         build_parser().parse_args(list(argv))
