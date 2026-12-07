@@ -361,6 +361,16 @@ def test_start_slot_gui_opens_agentic_browser_when_asked(layout, launches):
     assert (slot_dir(layout, 2) / "pharo.pid").read_text() == "4242"
 
 
+def test_start_slot_rejects_opening_agentic_browser_without_the_gui(layout, launches):
+    make_image_dir(slot_dir(layout, 2))
+
+    with pytest.raises(ValueError, match="gui"):
+        start_slot(layout, 2, open_agentic_browser=True)
+
+    assert launches == []
+    assert not (slot_dir(layout, 2) / "pharo.pid").exists()
+
+
 def test_stop_slot_terminates_the_whole_process_group(layout):
     sleeper = subprocess.Popen(["bash", "-c", "sleep 60 & wait"], start_new_session=True)
     write_pid(layout, 1, sleeper.pid)

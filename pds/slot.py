@@ -473,9 +473,11 @@ def overlay_result(layout, slot_number):
 def start_slot(layout, slot_number, gui=False, open_agentic_browser=False):
     """Start the slot in the background. gui=True uses pharo-ui; otherwise headless keep-alive.
 
-    open_agentic_browser evaluates `AgenticBrowser open` as the GUI starts. pharo-ui keeps
-    running after eval, so this does not pass --no-quit.
+    open_agentic_browser evaluates `AgenticBrowser open` as the GUI starts and requires gui=True.
+    pharo-ui keeps running after eval, so this does not pass --no-quit.
     """
+    if open_agentic_browser and not gui:
+        raise ValueError("open_agentic_browser requires gui=True")
     ensure_slot_stopped(layout, slot_number)
     slot_image = image_path(slot_dir(layout, slot_number))
     if not slot_image.exists():
