@@ -470,8 +470,14 @@ def overlay_result(layout, slot_number):
     }
 
 
-def start_slot(layout, slot_number, gui=False):
-    """Start the slot in the background. gui=True uses pharo-ui; otherwise headless keep-alive."""
+def start_slot(layout, slot_number, gui=False, open_agentic_browser=False):
+    """Start the slot in the background. gui=True uses pharo-ui; otherwise headless keep-alive.
+
+    open_agentic_browser evaluates `AgenticBrowser open` as the GUI starts and requires gui=True.
+    pharo-ui keeps running after eval, so this does not pass --no-quit.
+    """
+    if open_agentic_browser and not gui:
+        raise ValueError("open_agentic_browser requires gui=True")
     ensure_slot_stopped(layout, slot_number)
     slot_image = image_path(slot_dir(layout, slot_number))
     if not slot_image.exists():
@@ -479,7 +485,11 @@ def start_slot(layout, slot_number, gui=False):
     ports = slot_ports(layout, slot_number)
     environment = pharo_environment(ports["sis"], ports["ripple"])
     ensure_pharo_ports_available(environment)
-    command = pharo_ui_command(layout, slot_image) if gui else keep_alive_command(layout, slot_image)
+    if gui:
+        arguments = ("eval", "AgenticBrowser open") if open_agentic_browser else ()
+        command = pharo_ui_command(layout, slot_image, *arguments)
+    else:
+        command = keep_alive_command(layout, slot_image)
     with open(slot_dir(layout, slot_number) / "pharo.log", "ab") as log:
         process = subprocess.Popen(
             command,

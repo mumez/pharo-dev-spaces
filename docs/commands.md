@@ -85,6 +85,7 @@ pds slot 1 reset --ref RepoA:feature/xxx --no-test
 pds slot 1 reset --clear-refs  # drop refs.json and recreate a clean copy
 pds slot 2 up                  # start headless (SIS on 8088)
 pds slot 2 gui                 # or start with the GUI (pharo-ui) on the same ports
+pds slot 2 gui --agentic-browser  # GUI, and evaluate `AgenticBrowser open` at startup
 pds slot 2 claude              # run Claude Code with MCP pointed at slot2
 pds slot 2 down                # stop
 ```
@@ -129,7 +130,21 @@ pds slot 2 codex -- -p "/st-eval Smalltalk version"
 
 **Codex CLI** — `slot N codex [--workdir DIR]` passes `--cd DIR` and injects the smalltalk-dev MCP servers with repeated Codex `--config` overrides. The slot's SIS port is passed explicitly to `smalltalk-interop`; existing Codex user and project configuration remains available.
 
-**AgenticBrowser** — [AgenticBrowser](https://github.com/mumez/pharo-agentic-browser) is built into dev-base, so every slot image has it. Start the slot with the Pharo UI using `pds slot N gui`, then evaluate `AgenticBrowser open` in a Playground to open it. Use it if you prefer working in a GUI, or to hand context to the agent interactively with screenshots and code mentions while you develop.
+**`pds-context.json`** — every agent command writes `DIR/pds-context.json` before launching the agent, recording which pds slot the workdir was used with:
+
+```json
+{
+  "agent": "claude",
+  "slot": "slot2",
+  "pdsRoot": "/home/me/pharo-dev-spaces",
+  "sisPort": 8088,
+  "updatedAt": "2026-12-07T15:04:05+09:00"
+}
+```
+
+`agent` is the subcommand name, `pdsRoot` the absolute pds root, `sisPort` the slot's SIS port (with `pds.json` / `ports.json` overrides applied), and `updatedAt` the local launch time. An agent that pds did not start, or a reviewer, can read it to find the slot and connect to its SIS port. The file is overwritten on every launch and never deleted, so it may be stale: treat it as a hint and check the slot with `pds slot N status` before relying on it. When `DIR` is in a git repository, pds adds `pds-context.json` to the repository's `info/exclude` so it is not committed (a file git already tracks stays tracked). pds refuses to write through a symlink that resolves outside `DIR`; any write failure only prints a warning and the agent still starts.
+
+**AgenticBrowser** — [AgenticBrowser](https://github.com/mumez/pharo-agentic-browser) is built into dev-base, so every slot image has it. `pds slot N gui --agentic-browser` starts the Pharo UI and evaluates `AgenticBrowser open`. `pds slot N gui` starts the UI without it; evaluate `AgenticBrowser open` in a Playground to open it afterwards. The flag exists only on `gui`, not on `up`. Use it if you prefer working in a GUI, or to hand context to the agent interactively with screenshots and code mentions while you develop.
 
 ### Slot status
 
