@@ -3,7 +3,7 @@ import json
 import pytest
 
 from pds import cli, config
-from pds.agents import agy, claude, codex, cursor_agent, opencode
+from pds.agents import agy, claude, codex, cursor_agent, opencode, pi
 from pds.cli import build_parser
 from pds.snapshot import SnapshotTestFailure
 from tests.test_baseline import SAMPLE_REPOSITORY
@@ -144,6 +144,34 @@ def test_slot_agy_passes_workdir(monkeypatch):
     args.handler(None, args)
 
     assert launches == [(2, ["-p", "fix Stick"], "./repos/Stick")]
+
+
+def test_slot_pi_passes_arguments_after_double_dash(monkeypatch):
+    launches = []
+    monkeypatch.setattr(
+        pi,
+        "launch",
+        lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
+    )
+    args = build_parser().parse_args(["slot", "1", "pi", "--", "-p", "/st-eval Smalltalk version"])
+
+    args.handler(None, args)
+
+    assert launches == [(1, ["-p", "/st-eval Smalltalk version"], None)]
+
+
+def test_slot_pi_passes_workdir(monkeypatch):
+    launches = []
+    monkeypatch.setattr(
+        pi,
+        "launch",
+        lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
+    )
+    args = build_parser().parse_args(["slot", "1", "pi", "--workdir", "./repos/Stick", "--", "-p", "fix Stick"])
+
+    args.handler(None, args)
+
+    assert launches == [(1, ["-p", "fix Stick"], "./repos/Stick")]
 
 
 def test_slot_codex_passes_arguments_after_double_dash(monkeypatch):

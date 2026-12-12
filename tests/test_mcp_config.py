@@ -19,6 +19,8 @@ from pds.agents.cursor_agent import (
 )
 from pds.agents.opencode import launch as launch_opencode
 from pds.agents.opencode import opencode_mcp_config, write_opencode_mcp_config
+from pds.agents.pi import launch as launch_pi
+from pds.agents.pi import pi_command, pi_mcp_config, write_pi_mcp_config
 from pds.mcp_config import _jsonc_to_json, agent_workdir
 
 
@@ -288,6 +290,138 @@ def test_jsonc_to_json_strips_comments_and_trailing_commas_only_outside_strings(
 
 def test_jsonc_to_json_drops_unterminated_block_comment_to_end_of_text():
     assert _jsonc_to_json('{"a": 1} /* never closed') == '{"a": 1} '
+
+
+def test_pi_mcp_config_uses_env_interpolation_for_sis_port():
+    servers = pi_mcp_config()["mcpServers"]
+
+    assert servers["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    assert "smalltalk-validator" in servers
+
+
+def test_pi_mcp_config_merges_into_existing_servers_without_dropping_them():
+    existing = {
+        "mcpServers": {
+            "filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]},
+            "smalltalk-interop": {"command": "other", "env": {"SIS_PORT": "9999"}},
+        },
+        "keepThisTopLevel": True,
+    }
+
+    merged = pi_mcp_config(existing=existing)
+
+    assert merged["keepThisTopLevel"] is True
+    assert merged["mcpServers"]["filesystem"] == existing["mcpServers"]["filesystem"]
+    assert merged["mcpServers"]["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    assert "smalltalk-validator" in merged["mcpServers"]
+
+
+def test_write_pi_mcp_config_preserves_existing_project_servers_and_warns(tmp_path, capsys):
+    workdir = tmp_path / "Stick"
+    path = workdir / ".pi" / "mcp.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"mcpServers": {"my-server": {"command": "true"}}}) + "\n")
+
+    write_pi_mcp_config(workdir)
+
+    servers = json.loads(path.read_text())["mcpServers"]
+    assert servers["my-server"] == {"command": "true"}
+    assert servers["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    assert "SIS_PORT=${SIS_PORT}" in capsys.readouterr().err
+
+
+def test_write_pi_mcp_config_does_not_warn_when_unchanged(tmp_path, capsys):
+    workdir = tmp_path / "Stick"
+    write_pi_mcp_config(workdir)
+    capsys.readouterr()
+
+    write_pi_mcp_config(workdir)
+
+    assert capsys.readouterr().err == ""
+
+
+def test_write_pi_mcp_config_parses_jsonc_with_comments_and_trailing_commas(tmp_path):
+    workdir = tmp_path / "Stick"
+    path = workdir / ".pi" / "mcp.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "{\n"
+        '  "$schema": "https://pi.dev/schemas/mcp.schema.json", // keep URLs intact\n'
+        '  "mcpServers": {\n'
+        '    "filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."], },\n'
+        "  },\n"
+        "}\n"
+    )
+
+    write_pi_mcp_config(workdir)
+
+    config = json.loads(path.read_text())
+    assert config["$schema"] == "https://pi.dev/schemas/mcp.schema.json"
+    assert config["mcpServers"]["filesystem"]["command"] == "npx"
+    assert config["mcpServers"]["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+
+
+def test_write_pi_mcp_config_refuses_symlinked_directory_leading_outside(tmp_path):
+    workdir = tmp_path / "Stick"
+    workdir.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "mcp.json").write_text("{}")
+    (workdir / ".pi").symlink_to(outside)
+
+    with pytest.raises(FileExistsError, match="symlink"):
+        write_pi_mcp_config(workdir)
+
+    assert (outside / "mcp.json").read_text() == "{}"
+
+
+def test_pi_command_trusts_the_project_unless_the_user_already_chose():
+    assert pi_command(["-p", "fix tests"]) == ["pi", "--approve", "-p", "fix tests"]
+    assert pi_command(["--no-approve", "-p", "fix tests"]) == ["pi", "--no-approve", "-p", "fix tests"]
+    assert pi_command(["-na"]) == ["pi", "-na"]
+    assert pi_command(["--approve"]) == ["pi", "--approve"]
+
+
+def test_launch_pi_defaults_workdir_to_cwd(layout, monkeypatch, capsys, tmp_path):
+    executed = []
+    changed_dirs = []
+    workdir = tmp_path / "cwd-project"
+    workdir.mkdir()
+    monkeypatch.delenv("SIS_PORT", raising=False)
+    monkeypatch.setattr(mcp_config.os, "execvp", lambda program, command: executed.append(command))
+    monkeypatch.setattr(mcp_config.os, "chdir", changed_dirs.append)
+    monkeypatch.setattr(mcp_config.os, "getcwd", lambda: str(workdir))
+
+    launch_pi(layout, 1, ["-p", "/st-eval Smalltalk version"])
+
+    err = capsys.readouterr().err
+    assert "pds slot 1 up" in err
+    assert "merged smalltalk MCP servers" in err
+    assert json.loads((workdir / ".pi" / "mcp.json").read_text()) == pi_mcp_config()
+    assert mcp_config.os.environ["SIS_PORT"] == "8087"
+    assert changed_dirs == [workdir.resolve()]
+    assert executed[0] == ["pi", "--approve", "-p", "/st-eval Smalltalk version"]
+
+
+def test_launch_pi_with_workdir_keeps_env_interpolation_for_each_slot(layout, monkeypatch, capsys, tmp_path):
+    executed = []
+    changed_dirs = []
+    stick = tmp_path / "Stick"
+    stick.mkdir()
+    monkeypatch.delenv("SIS_PORT", raising=False)
+    monkeypatch.setattr(mcp_config.os, "execvp", lambda program, command: executed.append(command))
+    monkeypatch.setattr(mcp_config.os, "chdir", changed_dirs.append)
+
+    launch_pi(layout, 1, ["-p", "fix tests"], workdir=stick)
+    assert mcp_config.os.environ["SIS_PORT"] == "8087"
+
+    launch_pi(layout, 3, ["--no-approve", "-p", "fix tests"], workdir=stick)
+
+    config = json.loads((stick / ".pi" / "mcp.json").read_text())
+    assert config["mcpServers"]["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    assert mcp_config.os.environ["SIS_PORT"] == "8089"
+    assert changed_dirs == [stick.resolve(), stick.resolve()]
+    assert executed[-1] == ["pi", "--no-approve", "-p", "fix tests"]
 
 
 def test_launch_opencode_defaults_workdir_to_cwd(layout, monkeypatch, capsys, tmp_path):

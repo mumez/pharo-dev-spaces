@@ -118,6 +118,8 @@ pds slot 2 opencode --workdir ./repos/Stick -- run "fix Stick"
 pds slot 2 agy -- -p "/st-eval Smalltalk version"
 pds slot 2 agy --workdir ./repos/Stick -- -p "fix Stick"
 pds slot 2 codex -- -p "/st-eval Smalltalk version"
+pds slot 2 pi -- -p "/st-eval Smalltalk version"
+pds slot 2 pi --workdir ./repos/Stick -- -p "fix Stick"
 ```
 
 **Claude Code** — `slot N claude [--workdir DIR]` exports `SIS_PORT` set to the slot's SIS port and runs `claude` in `DIR`. Claude has no directory flag, so pds changes into `DIR` before launching it. The smalltalk-dev plugin (>= [2.4.0](https://github.com/mumez/smalltalk-dev-plugin/releases/tag/v2.4.0)) reads `${SIS_PORT:-8086}`, so its `smalltalk-interop` connects to the slot while your user and project MCP servers stay available. pds warns when the installed plugin still has a fixed port; update it with `claude plugin update smalltalk-dev@smalltalk-dev-marketplace`.
@@ -129,6 +131,8 @@ pds slot 2 codex -- -p "/st-eval Smalltalk version"
 **Antigravity CLI** — `slot N agy [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/.agents/mcp_config.json` without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "<port>"` set to the slot's SIS port; `pds` also exports `SIS_PORT` (the slot's SIS port) on launch and warns when it changes the file. agy has no directory flag, so pds changes into `DIR` before launching it. Use `-p "..."` after `--` for print mode. Other MCP servers come from your `~/.gemini/config/mcp_config.json` as usual.
 
 **Codex CLI** — `slot N codex [--workdir DIR]` passes `--cd DIR` and injects the smalltalk-dev MCP servers with repeated Codex `--config` overrides. The slot's SIS port is passed explicitly to `smalltalk-interop`; existing Codex user and project configuration remains available.
+
+**Pi** — `slot N pi [--workdir DIR]` merges `smalltalk-interop` / `smalltalk-validator` into `DIR/.pi/mcp.json` without dropping other existing servers; on name clashes, smalltalk-dev wins. `smalltalk-interop` uses `"SIS_PORT": "${SIS_PORT}"` (Pi expands `${NAME}` in `env`); `pds` exports `SIS_PORT` (the slot's SIS port) on launch and warns when it changes the file. Outside pds, set `SIS_PORT` yourself or expect the server default 8086. Pi reads that project file only after project trust, so pds passes `--approve` for this process unless the arguments already include `--approve` / `-a` or `--no-approve` / `-na`. Pi has no directory flag, so pds changes into `DIR` before launching it. Use `-p "..."` (or `--print`) after `--` for print mode. Other MCP servers come from your user-level `~/.pi/agent/mcp.json` as usual.
 
 **`pds-context.json`** — every agent command writes `DIR/pds-context.json` before launching the agent, recording which pds slot the workdir was used with:
 
