@@ -327,7 +327,10 @@ def test_write_pi_mcp_config_preserves_existing_project_servers_and_warns(tmp_pa
     servers = json.loads(path.read_text())["mcpServers"]
     assert servers["my-server"] == {"command": "true"}
     assert servers["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
-    assert "SIS_PORT=${SIS_PORT}" in capsys.readouterr().err
+    warning = capsys.readouterr().err
+    assert "SIS_PORT=${SIS_PORT}" in warning
+    assert "smalltalk servers will not start" in warning
+    assert "8086" not in warning
 
 
 def test_write_pi_mcp_config_does_not_warn_when_unchanged(tmp_path, capsys):
@@ -380,6 +383,9 @@ def test_pi_command_trusts_the_project_unless_the_user_already_chose():
     assert pi_command(["--no-approve", "-p", "fix tests"]) == ["pi", "--no-approve", "-p", "fix tests"]
     assert pi_command(["-na"]) == ["pi", "-na"]
     assert pi_command(["--approve"]) == ["pi", "--approve"]
+    assert pi_command(["-p", "explain --approve"]) == ["pi", "--approve", "-p", "explain --approve"]
+    assert pi_command(["--", "-a", "the prompt"]) == ["pi", "--approve", "--", "-a", "the prompt"]
+    assert pi_command(["-p", "fix tests", "--no-approve"]) == ["pi", "-p", "fix tests", "--no-approve"]
 
 
 def test_launch_pi_defaults_workdir_to_cwd(layout, monkeypatch, capsys, tmp_path):

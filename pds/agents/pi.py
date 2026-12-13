@@ -46,14 +46,28 @@ def write_pi_mcp_config(workdir):
         Path(".pi") / "mcp.json",
         pi_mcp_config,
         "pds: warning: merged smalltalk MCP servers into {path} "
-        "(SIS_PORT=${{SIS_PORT}}); outside pds set SIS_PORT or expect port 8086.",
+        "(SIS_PORT=${{SIS_PORT}}); outside pds set SIS_PORT yourself or the smalltalk servers will not start.",
     )
+
+
+def _arguments_choose_project_trust(arguments):
+    """True when a Pi trust flag appears before `--`.
+
+    Tokens after `--` are the prompt, so a message that is exactly `-a` or
+    `--approve` must not suppress the injected `--approve`.
+    """
+    for argument in arguments:
+        if argument == "--":
+            return False
+        if argument in _PROJECT_TRUST_FLAGS:
+            return True
+    return False
 
 
 def pi_command(arguments):
     """Assemble the pi argv, trusting the project so `.pi/mcp.json` is loaded."""
     command = ["pi"]
-    if _PROJECT_TRUST_FLAGS.isdisjoint(arguments):
+    if not _arguments_choose_project_trust(arguments):
         command.append("--approve")
     command.extend(arguments)
     return command
