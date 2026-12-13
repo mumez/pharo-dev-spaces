@@ -201,8 +201,8 @@ when the user expected them to disappear, and point at `pds build-snapshot --ful
 ### Which agent
 
 Launch the same kind of agent you are: Claude Code → `claude`, Cursor Agent → `cursor-agent`,
-opencode → `opencode`. If you are something else, or the user named one, follow the user; if
-unsupported, ask which of the three to use.
+opencode → `opencode`, Pi → `pi`. If you are something else, or the user named one, follow the user; if
+unsupported, ask which supported agent to use (`claude`, `cursor-agent`, `opencode`, `agy`, `codex`, `pi`).
 
 The working directory (`--workdir`) should be a Smalltalk project repository, because that is where
 the child agent edits Tonel files. Pick the first that applies and pass it as an absolute path:
@@ -229,13 +229,16 @@ This depends on whether the user gave a concrete task.
 pds slot N claude --workdir <dir> -- -p "<task>" --permission-mode acceptEdits
 pds slot N cursor-agent --workdir <dir> -- -p "<task>"
 pds slot N opencode --workdir <dir> -- run "<task>"
+pds slot N pi --workdir <dir> -- -p "<task>"
 ```
 
 Everything after `--` goes to the agent. Write the task as a self-contained prompt (the child
 agent has none of your context). Run it in the background with output to
 `$PDS_HOME/slots/slotN/agent.log`, and when it finishes, summarise what it did. Don't add
 permission-bypassing flags (e.g. `--dangerously-skip-permissions`, `--approve-mcps`) unless the user
-asked; if the log shows permission denials, report them and let the user decide.
+asked; if the log shows permission denials, report them and let the user decide. `pds slot N pi`
+passes Pi's `--approve` itself so `.pi/mcp.json` is loaded; leave that in place, and pass
+`--no-approve` after `--` only when the user asked to skip project trust.
 
 **No task given** (e.g. "start working in slot 2", "reset slot 2 and work in it") → an interactive session can't be opened from
 inside your session (pds `exec`s the agent). Prepare and start the slot, then give the user the command to run in their terminal:

@@ -6,7 +6,7 @@ its module name to `_AGENT_NAMES`.
 
 import importlib
 
-_AGENT_NAMES = ("claude", "cursor_agent", "opencode", "agy", "codex")
+_AGENT_NAMES = ("claude", "cursor_agent", "opencode", "agy", "codex", "pi")
 AGENTS = tuple(importlib.import_module(f"pds.agents.{name}") for name in _AGENT_NAMES)
 
 
