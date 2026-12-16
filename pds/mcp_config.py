@@ -17,7 +17,7 @@ from pds.slot import is_slot_running, slot_ports
 
 
 def _stdio_smalltalk_dev_servers(sis_port=None):
-    """Stdio smalltalk-dev MCP servers (used by Cursor and agy)."""
+    """Stdio smalltalk-dev MCP servers (used by Cursor, agy, and Pi)."""
     server = {
         "command": "uvx",
         "args": ["--from", SMALLTALK_INTEROP, "smalltalk-interop-mcp-server"],
