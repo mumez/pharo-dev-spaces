@@ -10,6 +10,20 @@ def without_leading_double_dash(arguments):
     return arguments[1:] if arguments[:1] == ["--"] else arguments
 
 
+def arguments_choose_before_double_dash(arguments, flags):
+    """True when one of `flags` appears before `--`.
+
+    Tokens after `--` are the prompt, so a message that is exactly a flag must not count.
+    """
+    flags = frozenset(flags)
+    for argument in arguments:
+        if argument == "--":
+            return False
+        if argument in flags:
+            return True
+    return False
+
+
 def register_agent(
     slot_actions,
     *,

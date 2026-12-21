@@ -17,7 +17,7 @@ from pds.slot import is_slot_running, slot_ports
 
 
 def _stdio_smalltalk_dev_servers(sis_port=None):
-    """Stdio smalltalk-dev MCP servers (used by Cursor, agy, and Pi)."""
+    """Stdio smalltalk-dev MCP servers (used by Cursor, agy, Pi, and Grok)."""
     server = {
         "command": "uvx",
         "args": ["--from", SMALLTALK_INTEROP, "smalltalk-interop-mcp-server"],
@@ -113,12 +113,12 @@ def agent_workdir(workdir=None):
     return workdir
 
 
-def _merge_smalltalk_dev_servers(workdir, config_relpath, build_config, warning_template):
-    """Merge smalltalk MCP servers into workdir/<config_relpath>, warning when the file changes.
+def _merge_config_file(workdir, config_relpath, update, warning_template):
+    """Update workdir/<config_relpath> and warn when its text changes.
 
     Refuses when the config path, or any directory on the way to it, is a symlink
     resolving outside the workdir, so a repo-provided symlink cannot rewrite a file
-    outside it (e.g. the user's global opencode.json).
+    outside it (e.g. the user's global opencode.json). `update` reads and writes the file.
     """
     path = Path(workdir) / config_relpath
     if not path.resolve().is_relative_to(Path(workdir).resolve()):
@@ -127,12 +127,20 @@ def _merge_smalltalk_dev_servers(workdir, config_relpath, build_config, warning_
             "remove it or point it inside the workdir"
         )
     before = path.read_text() if path.exists() else None
-    config = build_config(existing=_read_mcp_json(path))
-    written = _write_mcp_json(path, config)
-    after = written.read_text()
+    update(path)
+    after = path.read_text() if path.exists() else None
     if before != after:
         print(warning_template.format(path=path), file=sys.stderr)
-    return written
+    return path
+
+
+def _merge_smalltalk_dev_servers(workdir, config_relpath, build_config, warning_template):
+    """Merge smalltalk MCP servers into a JSON config, warning when the file changes."""
+
+    def update(path):
+        _write_mcp_json(path, build_config(existing=_read_mcp_json(path)))
+
+    return _merge_config_file(workdir, config_relpath, update, warning_template)
 
 
 def warn_if_slot_stopped(layout, slot_number):
