@@ -6,21 +6,21 @@ merges smalltalk servers into that directory's `.grok/config.toml` with
 `SIS_PORT = "${SIS_PORT}"` (Grok expands `${VAR}` in env), and sets `SIS_PORT`
 to the slot's SIS port in the process environment. Project MCP servers run only
 after the folder is trusted, so pds passes `--trust` unless the arguments
-already include it. pds warns when it changes the file.
+already include it. The merge edits only the smalltalk tables, so comments and
+other tables stay. pds warns when it changes the file.
 """
 
-import json
 import re
-import sys
 import tomllib
-from datetime import date, datetime, time
 from pathlib import Path
 
-from pds.agents.support import register_agent, run_agent
-from pds.mcp_config import _stdio_smalltalk_dev_servers
+from pds.agents.support import arguments_choose_before_double_dash, register_agent, run_agent
+from pds.mcp_config import SMALLTALK_INTEROP, SMALLTALK_VALIDATOR, _merge_config_file, _stdio_smalltalk_dev_servers
 
-_BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
 _CONFIG_RELPATH = Path(".grok") / "config.toml"
+_REPLACED_SERVERS = frozenset({"smalltalk-interop", "smalltalk-validator"})
+_TABLE_HEADER = re.compile(r"^\s*(\[\[?)([^\]]+?)(\]\]?)\s*(?:#.*)?$")
+_ASSIGNMENT = re.compile(r'^\s*(?:"([^"]+)"|\'([^\']+)\'|([A-Za-z0-9_-]+))\s*=')
 
 
 def grok_smalltalk_dev_servers():
@@ -46,28 +46,19 @@ def grok_mcp_config(existing=None):
 
 def write_grok_mcp_config(workdir):
     """Merge pds MCP servers into workdir/.grok/config.toml (create if missing)."""
-    path = Path(workdir) / _CONFIG_RELPATH
-    if not path.resolve().is_relative_to(Path(workdir).resolve()):
-        raise FileExistsError(
-            f"pds: refusing to merge into {path}: a symlink resolves it outside the workdir; "
-            "remove it or point it inside the workdir"
-        )
-    before = path.read_text() if path.exists() else None
-    written = _write_mcp_toml(path, grok_mcp_config(existing=_read_mcp_toml(path)))
-    after = written.read_text()
-    if before != after:
-        print(
-            f"pds: warning: merged smalltalk MCP servers into {path} "
-            "(SIS_PORT=${SIS_PORT}); outside pds set SIS_PORT yourself or the smalltalk servers will not start.",
-            file=sys.stderr,
-        )
-    return written
+    return _merge_config_file(
+        workdir,
+        _CONFIG_RELPATH,
+        _merge_grok_config_file,
+        "pds: warning: merged smalltalk MCP servers into {path} "
+        "(SIS_PORT=${{SIS_PORT}}); outside pds set SIS_PORT yourself or the smalltalk servers will not start.",
+    )
 
 
 def grok_command(workdir, arguments):
     """Assemble the grok argv, trusting the project so `.grok/config.toml` MCP servers start."""
     command = ["grok", "--cwd", str(workdir)]
-    if not _arguments_include_trust(arguments):
+    if not arguments_choose_before_double_dash(arguments, {"--trust"}):
         command.append("--trust")
     command.extend(arguments)
     return command
@@ -96,94 +87,145 @@ def register(slot_actions):
     )
 
 
-def _arguments_include_trust(arguments):
-    """True when `--trust` appears before `--`.
-
-    Tokens after `--` are the prompt, so a message that is exactly `--trust`
-    must not suppress the injected `--trust`.
-    """
-    for argument in arguments:
-        if argument == "--":
-            return False
-        if argument == "--trust":
-            return True
-    return False
-
-
-def _read_mcp_toml(path):
-    if not path.exists():
-        return {}
-    return tomllib.loads(path.read_text())
-
-
-def _write_mcp_toml(path, config):
+def _merge_grok_config_file(path):
+    existing = path.read_text() if path.exists() else ""
+    if existing.strip():
+        tomllib.loads(existing)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_toml_dumps(config))
-    return path
+    path.write_text(_merged_grok_config_text(existing))
 
 
-def _toml_dumps(config):
-    lines = []
-    _dump_table(config, (), lines)
-    text = "\n".join(lines).strip()
-    return f"{text}\n" if text else ""
+def _merged_grok_config_text(existing):
+    kept = _without_replaced_tables(existing).rstrip()
+    tables = _smalltalk_tables_text()
+    if not kept:
+        return tables
+    return f"{kept}\n\n{tables}"
 
 
-def _dump_table(table, prefix, lines, *, array_item=False):
-    scalars = []
-    nested = []
-    arrays_of_tables = []
-    for key, value in table.items():
-        if isinstance(value, dict):
-            nested.append((key, value))
-        elif _is_array_of_tables(value):
-            arrays_of_tables.append((key, value))
+def _smalltalk_tables_text():
+    interop_args = ", ".join(
+        f'"{argument}"' for argument in ("--from", SMALLTALK_INTEROP, "smalltalk-interop-mcp-server")
+    )
+    validator_args = ", ".join(
+        f'"{argument}"' for argument in ("--from", SMALLTALK_VALIDATOR, "smalltalk-validator-mcp-server")
+    )
+    return (
+        "[mcp_servers.smalltalk-interop]\n"
+        'command = "uvx"\n'
+        f"args = [{interop_args}]\n"
+        "\n"
+        "[mcp_servers.smalltalk-interop.env]\n"
+        'SIS_PORT = "${SIS_PORT}"\n'
+        "\n"
+        "[mcp_servers.smalltalk-validator]\n"
+        'command = "uvx"\n'
+        f"args = [{validator_args}]\n"
+    )
+
+
+def _without_replaced_tables(text):
+    """Drop the smalltalk server tables, leaving comments and every other line in place."""
+    lines = text.splitlines(keepends=True)
+    kept = []
+    index = 0
+    current = ()
+    skipping = False
+    while index < len(lines):
+        line = lines[index]
+        header = _TABLE_HEADER.match(line.rstrip("\r\n"))
+        if header:
+            current = tuple(_toml_path_parts(header.group(2)))
+            skipping = _is_replaced_table(current)
+            if not skipping:
+                kept.append(line)
+            index += 1
+            continue
+        if skipping:
+            if _is_blank_or_comment(line):
+                kept.append(line)
+            index += 1
+            continue
+        if current == ("mcp_servers",) and _assignment_name(line) in _REPLACED_SERVERS:
+            index = _skip_assignment(lines, index)
+            continue
+        kept.append(line)
+        index += 1
+    return "".join(kept)
+
+
+def _is_replaced_table(parts):
+    return len(parts) >= 2 and parts[0] == "mcp_servers" and parts[1] in _REPLACED_SERVERS
+
+
+def _is_blank_or_comment(line):
+    stripped = line.strip()
+    return not stripped or stripped.startswith("#")
+
+
+def _assignment_name(line):
+    match = _ASSIGNMENT.match(line)
+    if not match:
+        return None
+    return next(group for group in match.groups() if group is not None)
+
+
+def _skip_assignment(lines, start):
+    """Index after a TOML assignment that may span lines (inline tables and arrays)."""
+    depth = 0
+    in_string = None
+    escape = False
+    index = start
+    while index < len(lines):
+        for character in lines[index]:
+            if in_string == "basic":
+                if escape:
+                    escape = False
+                elif character == "\\":
+                    escape = True
+                elif character == '"':
+                    in_string = None
+                continue
+            if in_string == "literal":
+                if character == "'":
+                    in_string = None
+                continue
+            if character == "#":
+                break
+            if character == '"':
+                in_string = "basic"
+            elif character == "'":
+                in_string = "literal"
+            elif character in "{[":
+                depth += 1
+            elif character in "}]":
+                depth -= 1
+        index += 1
+        if in_string is None and depth <= 0:
+            return index
+    return index
+
+
+def _toml_path_parts(text):
+    parts = []
+    index = 0
+    text = text.strip()
+    while index < len(text):
+        if text[index] in "\"'":
+            quote = text[index]
+            end = text.find(quote, index + 1)
+            if end == -1:
+                parts.append(text[index + 1 :])
+                break
+            parts.append(text[index + 1 : end])
+            index = end + 1
         else:
-            scalars.append((key, value))
-    if prefix and (array_item or scalars or (not nested and not arrays_of_tables)):
-        if lines and lines[-1] != "":
-            lines.append("")
-        joined = ".".join(_toml_key(part) for part in prefix)
-        lines.append(f"[[{joined}]]" if array_item else f"[{joined}]")
-    for key, value in scalars:
-        lines.append(f"{_toml_key(key)} = {_toml_inline(value)}")
-    for key, value in nested:
-        _dump_table(value, prefix + (key,), lines)
-    for key, items in arrays_of_tables:
-        for item in items:
-            _dump_table(item, prefix + (key,), lines, array_item=True)
-
-
-def _is_array_of_tables(value):
-    return isinstance(value, list) and bool(value) and all(isinstance(item, dict) for item in value)
-
-
-def _toml_key(key):
-    if not isinstance(key, str):
-        raise TypeError(f"TOML keys must be strings, got {type(key).__name__}")
-    return key if _BARE_KEY.fullmatch(key) else json.dumps(key, ensure_ascii=False)
-
-
-def _toml_inline(value):
-    if isinstance(value, list):
-        if _is_array_of_tables(value):
-            raise TypeError("array of tables cannot be written inline")
-        return "[" + ", ".join(_toml_inline(item) for item in value) + "]"
-    if isinstance(value, dict):
-        inner = ", ".join(f"{_toml_key(key)} = {_toml_inline(item)}" for key, item in value.items())
-        return "{ " + inner + " }" if inner else "{}"
-    return _toml_scalar(value)
-
-
-def _toml_scalar(value):
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, float):
-        return repr(value)
-    if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)
-    if isinstance(value, datetime | date | time):
-        return value.isoformat()
-    raise TypeError(f"unsupported TOML value: {type(value).__name__}")
+            end = text.find(".", index)
+            if end == -1:
+                parts.append(text[index:].strip())
+                break
+            parts.append(text[index:end].strip())
+            index = end
+        if index < len(text) and text[index] == ".":
+            index += 1
+    return parts

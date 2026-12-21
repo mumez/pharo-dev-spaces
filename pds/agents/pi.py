@@ -12,7 +12,7 @@ changes the file.
 
 from pathlib import Path
 
-from pds.agents.support import register_agent, run_agent
+from pds.agents.support import arguments_choose_before_double_dash, register_agent, run_agent
 from pds.mcp_config import _merge_smalltalk_dev_servers, _stdio_smalltalk_dev_servers
 
 _PROJECT_TRUST_FLAGS = frozenset({"-a", "--approve", "-na", "--no-approve"})
@@ -51,17 +51,8 @@ def write_pi_mcp_config(workdir):
 
 
 def _arguments_choose_project_trust(arguments):
-    """True when a Pi trust flag appears before `--`.
-
-    Tokens after `--` are the prompt, so a message that is exactly `-a` or
-    `--approve` must not suppress the injected `--approve`.
-    """
-    for argument in arguments:
-        if argument == "--":
-            return False
-        if argument in _PROJECT_TRUST_FLAGS:
-            return True
-    return False
+    """True when a Pi trust flag appears before `--`."""
+    return arguments_choose_before_double_dash(arguments, _PROJECT_TRUST_FLAGS)
 
 
 def pi_command(arguments):

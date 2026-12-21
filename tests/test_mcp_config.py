@@ -777,6 +777,38 @@ def test_write_grok_mcp_config_preserves_existing_project_servers_and_warns(tmp_
     assert "smalltalk servers will not start" in warning
 
 
+def test_write_grok_mcp_config_keeps_comments_and_other_tables(tmp_path):
+    workdir = tmp_path / "Stick"
+    path = workdir / ".grok" / "config.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "# Grok project config\n"
+        "[mcp_servers.filesystem]\n"
+        'command = "npx"  # keep this comment\n'
+        "\n"
+        "[mcp_servers.smalltalk-interop]\n"
+        'command = "other"\n'
+        "\n"
+        "[permission]\n"
+        'allow = ["Bash(git *)"]  # git is fine\n'
+    )
+
+    write_grok_mcp_config(workdir)
+    first = path.read_text()
+    write_grok_mcp_config(workdir)
+
+    text = path.read_text()
+    assert text == first
+    assert "# Grok project config" in text
+    assert 'command = "npx"  # keep this comment' in text
+    assert 'allow = ["Bash(git *)"]  # git is fine' in text
+    assert 'command = "other"' not in text
+    config = read_toml(path)
+    assert config["mcp_servers"]["filesystem"]["command"] == "npx"
+    assert config["mcp_servers"]["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    assert config["permission"]["allow"] == ["Bash(git *)"]
+
+
 def test_write_grok_mcp_config_does_not_warn_when_unchanged(tmp_path, capsys):
     workdir = tmp_path / "Stick"
     write_grok_mcp_config(workdir)
