@@ -9,6 +9,7 @@ from pds.agents.agy import launch as launch_agy
 from pds.agents.claude import launch as launch_claude
 from pds.agents.codex import launch as launch_codex
 from pds.agents.cursor_agent import launch as launch_cursor_agent
+from pds.agents.grok import launch as launch_grok
 from pds.agents.opencode import launch as launch_opencode
 from pds.agents.pi import launch as launch_pi
 from pds.context_file import (
@@ -202,6 +203,7 @@ def test_record_pds_context_warns_instead_of_failing_when_not_writable(layout, t
         (launch_opencode, "opencode"),
         (launch_agy, "agy"),
         (launch_pi, "pi"),
+        (launch_grok, "grok"),
     ],
 )
 def test_every_agent_launch_writes_the_context_file_before_exec(layout, tmp_path, monkeypatch, launch, agent):
