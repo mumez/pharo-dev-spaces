@@ -1,4 +1,5 @@
 import json
+import tomllib
 
 import pytest
 
@@ -17,6 +18,8 @@ from pds.agents.cursor_agent import (
 from pds.agents.cursor_agent import (
     launch as launch_cursor_agent,
 )
+from pds.agents.grok import grok_command, grok_mcp_config, write_grok_mcp_config
+from pds.agents.grok import launch as launch_grok
 from pds.agents.opencode import launch as launch_opencode
 from pds.agents.opencode import opencode_mcp_config, write_opencode_mcp_config
 from pds.agents.pi import launch as launch_pi
@@ -727,6 +730,220 @@ def test_launch_cursor_agent_with_workdir_sets_sis_port_for_each_slot(layout, mo
         "-p",
         "fix tests",
     ]
+
+
+def read_toml(path):
+    return tomllib.loads(path.read_text())
+
+
+def test_grok_mcp_config_uses_env_interpolation_for_sis_port():
+    servers = grok_mcp_config()["mcp_servers"]
+
+    assert servers["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    assert "smalltalk-validator" in servers
+
+
+def test_grok_mcp_config_merges_into_existing_servers_without_dropping_them():
+    existing = {
+        "mcp_servers": {
+            "filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]},
+            "smalltalk-interop": {"command": "other", "env": {"SIS_PORT": "9999"}},
+        },
+        "permission": {"allow": ["Bash(git *)"]},
+    }
+
+    merged = grok_mcp_config(existing=existing)
+
+    assert merged["permission"] == existing["permission"]
+    assert merged["mcp_servers"]["filesystem"] == existing["mcp_servers"]["filesystem"]
+    assert merged["mcp_servers"]["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    assert "smalltalk-validator" in merged["mcp_servers"]
+
+
+def test_write_grok_mcp_config_preserves_existing_project_servers_and_warns(tmp_path, capsys):
+    workdir = tmp_path / "Stick"
+    path = workdir / ".grok" / "config.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text('[mcp_servers.my-server]\ncommand = "true"\n\n[permission]\nallow = ["Bash(git *)"]\n')
+
+    write_grok_mcp_config(workdir)
+
+    config = read_toml(path)
+    assert config["mcp_servers"]["my-server"] == {"command": "true"}
+    assert config["permission"]["allow"] == ["Bash(git *)"]
+    assert config["mcp_servers"]["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    warning = capsys.readouterr().err
+    assert "SIS_PORT=${SIS_PORT}" in warning
+    assert "smalltalk servers will not start" in warning
+
+
+def test_write_grok_mcp_config_keeps_comments_and_other_tables(tmp_path):
+    workdir = tmp_path / "Stick"
+    path = workdir / ".grok" / "config.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "# Grok project config\n"
+        "[mcp_servers.filesystem]\n"
+        'command = "npx"  # keep this comment\n'
+        "\n"
+        "[mcp_servers.smalltalk-interop]\n"
+        'command = "other"\n'
+        "\n"
+        "[permission]\n"
+        'allow = ["Bash(git *)"]  # git is fine\n'
+    )
+
+    write_grok_mcp_config(workdir)
+    first = path.read_text()
+    write_grok_mcp_config(workdir)
+
+    text = path.read_text()
+    assert text == first
+    assert "# Grok project config" in text
+    assert 'command = "npx"  # keep this comment' in text
+    assert 'allow = ["Bash(git *)"]  # git is fine' in text
+    assert 'command = "other"' not in text
+    config = read_toml(path)
+    assert config["mcp_servers"]["filesystem"]["command"] == "npx"
+    assert config["mcp_servers"]["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    assert config["permission"]["allow"] == ["Bash(git *)"]
+
+
+def test_write_grok_mcp_config_does_not_warn_when_unchanged(tmp_path, capsys):
+    workdir = tmp_path / "Stick"
+    write_grok_mcp_config(workdir)
+    capsys.readouterr()
+
+    write_grok_mcp_config(workdir)
+
+    assert capsys.readouterr().err == ""
+
+
+def test_write_grok_mcp_config_roundtrips_nested_env_tables_written_by_grok(tmp_path):
+    workdir = tmp_path / "Stick"
+    path = workdir / ".grok" / "config.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "[mcp_servers.filesystem]\n"
+        'command = "npx"\n'
+        'args = ["-y", "@modelcontextprotocol/server-filesystem", "."]\n'
+        "enabled = true\n"
+        "\n"
+        "[mcp_servers.filesystem.env]\n"
+        'API_KEY = "${MY_API_KEY}"\n'
+    )
+
+    write_grok_mcp_config(workdir)
+
+    config = read_toml(path)
+    assert config["mcp_servers"]["filesystem"]["env"]["API_KEY"] == "${MY_API_KEY}"
+    assert config["mcp_servers"]["smalltalk-interop"]["command"] == "uvx"
+
+
+def test_write_grok_mcp_config_roundtrips_permission_rule_tables(tmp_path):
+    workdir = tmp_path / "Stick"
+    path = workdir / ".grok" / "config.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text('[[permission.rules]]\naction = "allow"\ntool = "bash"\npattern = "git *"\n')
+
+    write_grok_mcp_config(workdir)
+
+    assert read_toml(path)["permission"]["rules"] == [{"action": "allow", "tool": "bash", "pattern": "git *"}]
+
+
+def test_write_grok_mcp_config_refuses_symlinked_directory_leading_outside(tmp_path):
+    workdir = tmp_path / "Stick"
+    workdir.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "config.toml").write_text("")
+    (workdir / ".grok").symlink_to(outside)
+
+    with pytest.raises(FileExistsError, match="symlink"):
+        write_grok_mcp_config(workdir)
+
+    assert (outside / "config.toml").read_text() == ""
+
+
+def test_grok_command_sets_cwd_and_trusts_the_project_unless_already_trusted(tmp_path):
+    workdir = tmp_path / "Stick"
+
+    assert grok_command(workdir, ["-p", "fix tests"]) == [
+        "grok",
+        "--cwd",
+        str(workdir),
+        "--trust",
+        "-p",
+        "fix tests",
+    ]
+    assert grok_command(workdir, ["--trust", "-p", "fix tests"]) == [
+        "grok",
+        "--cwd",
+        str(workdir),
+        "--trust",
+        "-p",
+        "fix tests",
+    ]
+    assert grok_command(workdir, ["-p", "explain --trust"]) == [
+        "grok",
+        "--cwd",
+        str(workdir),
+        "--trust",
+        "-p",
+        "explain --trust",
+    ]
+    assert grok_command(workdir, ["--", "--trust", "the prompt"]) == [
+        "grok",
+        "--cwd",
+        str(workdir),
+        "--trust",
+        "--",
+        "--trust",
+        "the prompt",
+    ]
+
+
+def test_launch_grok_defaults_workdir_to_cwd(layout, monkeypatch, capsys, tmp_path):
+    executed = []
+    workdir = tmp_path / "cwd-project"
+    workdir.mkdir()
+    monkeypatch.delenv("SIS_PORT", raising=False)
+    monkeypatch.setattr(mcp_config.os, "execvp", lambda program, command: executed.append(command))
+    monkeypatch.setattr(mcp_config.os, "getcwd", lambda: str(workdir))
+
+    launch_grok(layout, 1, ["-p", "/st-eval Smalltalk version"])
+
+    err = capsys.readouterr().err
+    assert "pds slot 1 up" in err
+    assert "merged smalltalk MCP servers" in err
+    assert read_toml(workdir / ".grok" / "config.toml") == grok_mcp_config()
+    assert mcp_config.os.environ["SIS_PORT"] == "8087"
+    assert executed[0] == [
+        "grok",
+        "--cwd",
+        str(workdir.resolve()),
+        "--trust",
+        "-p",
+        "/st-eval Smalltalk version",
+    ]
+
+
+def test_launch_grok_with_workdir_keeps_env_interpolation_for_each_slot(layout, monkeypatch, tmp_path):
+    executed = []
+    stick = tmp_path / "Stick"
+    stick.mkdir()
+    monkeypatch.delenv("SIS_PORT", raising=False)
+    monkeypatch.setattr(mcp_config.os, "execvp", lambda program, command: executed.append(command))
+
+    launch_grok(layout, 1, ["-p", "fix tests"], workdir=stick)
+    assert mcp_config.os.environ["SIS_PORT"] == "8087"
+
+    launch_grok(layout, 3, ["--trust", "-p", "fix tests"], workdir=stick)
+
+    config = read_toml(stick / ".grok" / "config.toml")
+    assert config["mcp_servers"]["smalltalk-interop"]["env"]["SIS_PORT"] == "${SIS_PORT}"
+    assert mcp_config.os.environ["SIS_PORT"] == "8089"
+    assert executed[-1] == ["grok", "--cwd", str(stick.resolve()), "--trust", "-p", "fix tests"]
 
 
 def test_launch_claude_passes_sis_port_from_ports_file(layout, monkeypatch, tmp_path, claude_config_dir):

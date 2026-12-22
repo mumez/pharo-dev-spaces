@@ -3,7 +3,7 @@ import json
 import pytest
 
 from pds import cli, config
-from pds.agents import agy, claude, codex, cursor_agent, opencode, pi
+from pds.agents import agy, claude, codex, cursor_agent, grok, opencode, pi
 from pds.cli import build_parser
 from pds.snapshot import SnapshotTestFailure
 from tests.test_baseline import SAMPLE_REPOSITORY
@@ -168,6 +168,34 @@ def test_slot_pi_passes_workdir(monkeypatch):
         lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
     )
     args = build_parser().parse_args(["slot", "1", "pi", "--workdir", "./repos/Stick", "--", "-p", "fix Stick"])
+
+    args.handler(None, args)
+
+    assert launches == [(1, ["-p", "fix Stick"], "./repos/Stick")]
+
+
+def test_slot_grok_passes_arguments_after_double_dash(monkeypatch):
+    launches = []
+    monkeypatch.setattr(
+        grok,
+        "launch",
+        lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
+    )
+    args = build_parser().parse_args(["slot", "1", "grok", "--", "-p", "/st-eval Smalltalk version"])
+
+    args.handler(None, args)
+
+    assert launches == [(1, ["-p", "/st-eval Smalltalk version"], None)]
+
+
+def test_slot_grok_passes_workdir(monkeypatch):
+    launches = []
+    monkeypatch.setattr(
+        grok,
+        "launch",
+        lambda layout, slot_number, arguments, workdir=None: launches.append((slot_number, arguments, workdir)),
+    )
+    args = build_parser().parse_args(["slot", "1", "grok", "--workdir", "./repos/Stick", "--", "-p", "fix Stick"])
 
     args.handler(None, args)
 
