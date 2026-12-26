@@ -110,7 +110,7 @@ slots/template/
 
 - **The slot's own settings win.** `agentic-browser/` is merged file by file, and a file the slot already has is kept. A later change to that file in the template therefore does not reach the slot; delete the slot's copy before `reset` to take it. Other files, such as `libfoo.so`, are replaced from the template on every reset.
 - **Symlinks are copied as links.** Link large files instead of putting them in the template, to keep `reset` fast. A relative link resolves the same way from `slots/slotN/` as from `slots/template/`. Slots share the target of a link, so a slot that writes to it changes it for all of them.
-- **Names pds manages are refused** at the top of the template: `Pharo.image`, `Pharo.changes`, `*.sources`, `origin.json`, `ports.json`, `refs.json`, `tests.json`, `pharo.pid`, `pharo.log`, `overlay.st`, and `test-results.json`. `reset` then fails and leaves the slot as it was.
+- **Names pds manages are refused** at the top of the template, in any letter case: `Pharo.image`, `Pharo.changes`, `*.sources`, `origin.json`, `ports.json`, `refs.json`, `tests.json`, `pharo.pid`, `pharo.log`, `overlay.st`, and `test-results.json`. `reset` then fails and leaves the slot as it was.
 
 ### Overlaying branches: `slot N reset --ref`
 

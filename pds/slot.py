@@ -325,7 +325,8 @@ def prepare_slot_template(layout):
 
 
 def is_reserved_in_template(name):
-    return any(fnmatchcase(name, pattern) for pattern in NAMES_RESERVED_IN_TEMPLATE)
+    """Ignores case: on a case-insensitive filesystem `pharo.image` would replace `Pharo.image`."""
+    return any(fnmatchcase(name.casefold(), pattern.casefold()) for pattern in NAMES_RESERVED_IN_TEMPLATE)
 
 
 def copy_slot_template(layout, staging_dir):

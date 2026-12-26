@@ -226,6 +226,8 @@ def test_reset_slot_creates_an_empty_template_when_missing(layout):
         "pharo.log",
         "overlay.st",
         "test-results.json",
+        "pharo.image",  # the same file as Pharo.image on macOS and Windows
+        "PHARO14.SOURCES",
     ],
 )
 def test_reset_slot_rejects_a_template_holding_a_name_pds_manages(layout, name):
