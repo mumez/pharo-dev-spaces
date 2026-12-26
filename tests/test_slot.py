@@ -179,6 +179,143 @@ def test_reset_slot_recreates_slot_from_origin(layout):
     assert not (slot_dir(layout, 2) / "pharo-local").exists()
 
 
+def write_file(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def test_reset_slot_copies_the_template(layout):
+    make_image_dir(layout.plain_dir)
+    make_image_dir(layout.dev_base_dir)
+    library = write_file(layout.slot_template_dir / "libfoo.so", "v1")
+    write_file(layout.slot_template_dir / ".hidden" / "nested" / "origin.json", "nested")
+
+    reset_slot(layout, 1)
+
+    assert (slot_dir(layout, 1) / "Pharo.image").read_text() == "image"
+    assert (slot_dir(layout, 1) / "libfoo.so").read_text() == "v1"
+    assert (slot_dir(layout, 1) / ".hidden" / "nested" / "origin.json").read_text() == "nested"
+
+    library.write_text("v2")
+    reset_slot(layout, 1)
+
+    assert (slot_dir(layout, 1) / "libfoo.so").read_text() == "v2"
+
+
+def test_reset_slot_creates_an_empty_template_when_missing(layout):
+    make_image_dir(layout.plain_dir)
+    make_image_dir(layout.dev_base_dir)
+
+    reset_slot(layout, 1)
+
+    assert list(layout.slot_template_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Pharo.image",
+        "Pharo.changes",
+        "Pharo14.0-64bit.sources",
+        "origin.json",
+        "ports.json",
+        "refs.json",
+        "tests.json",
+        "pharo.pid",
+        "pharo.log",
+        "overlay.st",
+        "test-results.json",
+    ],
+)
+def test_reset_slot_rejects_a_template_holding_a_name_pds_manages(layout, name):
+    make_image_dir(layout.plain_dir)
+    make_image_dir(layout.dev_base_dir)
+    make_image_dir(slot_dir(layout, 1))
+    (slot_dir(layout, 1) / "Pharo.image").write_text("dirty")
+    write_file(layout.slot_template_dir / name, "template")
+
+    with pytest.raises(ValueError, match=name):
+        reset_slot(layout, 1)
+
+    assert (slot_dir(layout, 1) / "Pharo.image").read_text() == "dirty"
+
+
+def test_reset_slot_rejects_a_template_that_is_not_a_directory(layout):
+    make_image_dir(layout.plain_dir)
+    make_image_dir(layout.dev_base_dir)
+    make_image_dir(slot_dir(layout, 1))
+    (slot_dir(layout, 1) / "Pharo.image").write_text("dirty")
+    write_file(layout.slot_template_dir, "a file")
+
+    with pytest.raises(ValueError, match="slots/template is not a directory"):
+        reset_slot(layout, 1)
+
+    assert (slot_dir(layout, 1) / "Pharo.image").read_text() == "dirty"
+
+
+def test_slot_settings_win_over_the_template_file_by_file(layout):
+    make_image_dir(layout.plain_dir)
+    make_image_dir(layout.dev_base_dir)
+    template_settings = layout.slot_template_dir / "agentic-browser"
+    slot_settings = slot_dir(layout, 1) / "agentic-browser"
+    write_file(template_settings / "ab-settings.json", "template")
+    write_file(template_settings / "nested" / "added.json", "template")
+    write_file(template_settings / "file-in-template", "template")
+    write_file(template_settings / "dir-in-template" / "child", "template")
+    write_file(slot_settings / "ab-settings.json", "slot")
+    write_file(slot_settings / "nested" / "own.json", "slot")
+    write_file(slot_settings / "file-in-template" / "child", "slot")
+    write_file(slot_settings / "dir-in-template", "slot")
+
+    reset_slot(layout, 1)
+
+    assert (slot_settings / "ab-settings.json").read_text() == "slot"
+    assert (slot_settings / "nested" / "added.json").read_text() == "template"
+    assert (slot_settings / "nested" / "own.json").read_text() == "slot"
+    assert (slot_settings / "file-in-template" / "child").read_text() == "slot"
+    assert (slot_settings / "dir-in-template").read_text() == "slot"
+    assert (template_settings / "ab-settings.json").read_text() == "template"
+
+
+def test_template_symlinks_are_copied_as_links(layout, tmp_path):
+    make_image_dir(layout.plain_dir)
+    make_image_dir(layout.dev_base_dir)
+    shared = write_file(tmp_path / "shared" / "ab-settings.json", "shared").parent
+    write_file(tmp_path / "libbig.so", "big")
+    layout.slot_template_dir.mkdir(parents=True)
+    (layout.slot_template_dir / "libbig.so").symlink_to("../../libbig.so")
+    (layout.slot_template_dir / "agentic-browser").symlink_to(shared)
+
+    for _ in range(2):  # the second reset carries over the link itself
+        reset_slot(layout, 1)
+
+        assert (slot_dir(layout, 1) / "libbig.so").is_symlink()
+        assert (slot_dir(layout, 1) / "libbig.so").read_text() == "big"
+        assert (slot_dir(layout, 1) / "agentic-browser").readlink() == shared
+
+
+def test_slot_settings_replace_template_symlinks_without_writing_through_them(layout, tmp_path):
+    make_image_dir(layout.plain_dir)
+    make_image_dir(layout.dev_base_dir)
+    shared_file = write_file(tmp_path / "shared" / "settings.json", "shared")
+    template_settings = layout.slot_template_dir / "agentic-browser"
+    template_settings.mkdir(parents=True)
+    (template_settings / "linked.json").symlink_to(shared_file)
+    (template_settings / "linked-dir").symlink_to(shared_file.parent)
+    slot_settings = slot_dir(layout, 1) / "agentic-browser"
+    write_file(slot_settings / "linked.json", "slot")
+    write_file(slot_settings / "linked-dir" / "settings.json", "slot")
+
+    reset_slot(layout, 1)
+
+    assert (slot_settings / "linked.json").read_text() == "slot"
+    assert not (slot_settings / "linked.json").is_symlink()
+    assert (slot_settings / "linked-dir" / "settings.json").read_text() == "slot"
+    assert not (slot_settings / "linked-dir").is_symlink()
+    assert shared_file.read_text() == "shared"
+
+
 def test_status_reports_dev_base_origin_after_reset(layout):
     make_image_dir(layout.plain_dir)
     make_image_dir(layout.dev_base_dir)

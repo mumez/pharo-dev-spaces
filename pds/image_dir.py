@@ -23,8 +23,30 @@ def copy_image(layout, source_dir, target_dir):
 def remove_iceberg_cache(image_dir):
     """Iceberg clones of Metacello dependencies are not needed after loading.
 
-    st/forget_iceberg_cache_repositories.st forgets the image's registrations of these clones; keep both in sync."""
-    shutil.rmtree(Path(image_dir) / "pharo-local" / "iceberg", ignore_errors=True)
+    st/forget_iceberg_cache_repositories.st forgets the image's registrations of these clones; keep both in sync.
+    A pharo-local linked from slots/template belongs to the user and is left alone."""
+    local_dir = Path(image_dir) / "pharo-local"
+    if not local_dir.is_symlink():
+        shutil.rmtree(local_dir / "iceberg", ignore_errors=True)
+
+
+def merge_entry(source, target):
+    """Copy source over target; directories merge and source wins on any other clash.
+
+    Symlinks are copied as links, and one in target is replaced, so nothing is written through a link."""
+    if source.is_dir() and not source.is_symlink():
+        if target.is_symlink() or not target.is_dir():
+            target.unlink(missing_ok=True)
+            target.mkdir()
+        for child in source.iterdir():
+            merge_entry(child, target / child.name)
+        shutil.copystat(source, target)
+        return
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+    else:
+        target.unlink(missing_ok=True)
+    shutil.copy2(source, target, follow_symlinks=False)
 
 
 @contextmanager
