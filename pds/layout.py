@@ -74,6 +74,11 @@ class Layout:
         return self.root / "slots"
 
     @property
+    def slot_template_dir(self):
+        """User files that every `slot N reset` copies into the slot."""
+        return self.slots_dir / "template"
+
+    @property
     def snapshots_dir(self):
         return self.root / "snapshots"
 

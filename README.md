@@ -159,6 +159,7 @@ Solid arrows show what each image is built from; orange dotted arrows show which
     current/            # image that slots start from
     <date>.json         # build manifests
   archives/<date>.tar.gz
+  slots/template/       # optional files copied into every slot on reset
   slots/slot{1..5}/     # Pharo.image/.changes, pharo.pid, pharo.log, refs.json, tests.json
 ```
 

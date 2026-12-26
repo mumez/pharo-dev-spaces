@@ -142,6 +142,9 @@ Running slots keep their old image; a slot only picks up the new snapshot on `re
 - The user asked to reset, or the slot has no image (`hasImage: false`): `pds slot N reset`. Reset refuses
   while running, with or without `--ref`; `pds slot N down` first only if the user asked to reset that specific slot
   (a running slot may be another agent's session — never stop one you merely picked as "free").
+- To put the same files in every slot (FFI `.so`/`.dll`, initial `agentic-browser/` settings), place them in
+  `slots/template/`; each `reset` copies them next to the image. Files already in the slot's `agentic-browser/`
+  win over the template's. Names pds manages (`Pharo.image`, `ports.json`, ...) at its top make `reset` fail.
 - A free slot is stale when its `origin.builtAt` is older than the `builtAt` in the newest
   `snapshots/<date>.json` (compare times, not dates — a snapshot can be rebuilt on the same day),
   or when `origin` is `null` / from dev-base while a snapshot exists. Reset it too, and say so.
