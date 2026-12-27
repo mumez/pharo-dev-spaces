@@ -12,6 +12,7 @@ from pds.pharo import (
     build_sis_port_setting,
     ensure_pharo_ports_available,
     launch_pharo_ui,
+    pharo_command,
     pharo_environment,
     pharo_ui_command,
     run_pharo,
@@ -48,6 +49,32 @@ def test_pharo_ui_command_uses_gui_launcher(layout, tmp_path):
     command = pharo_ui_command(layout, image)
 
     assert command == [str(layout.plain_dir / "pharo-ui"), str(image)]
+
+
+def test_pharo_command_runs_external_vm_headless(layout, tmp_path, monkeypatch):
+    monkeypatch.setenv("PDS_PHARO_VM", "/opt/pharo/bin/pharo")
+    image = tmp_path / "Pharo.image"
+
+    command = pharo_command(layout, image, "eval", "1")
+
+    assert command == ["/opt/pharo/bin/pharo", "--headless", str(image), "eval", "1"]
+
+
+def test_pharo_ui_command_runs_external_vm_with_gui(layout, tmp_path, monkeypatch):
+    monkeypatch.setenv("PDS_PHARO_VM", "/opt/pharo/bin/pharo")
+    image = tmp_path / "Pharo.image"
+
+    command = pharo_ui_command(layout, image)
+
+    assert command == ["/opt/pharo/bin/pharo", str(image)]
+
+
+def test_empty_external_vm_setting_keeps_plain_pharo_vm(layout, tmp_path, monkeypatch):
+    monkeypatch.setenv("PDS_PHARO_VM", "")
+
+    command = pharo_command(layout, tmp_path / "Pharo.image")
+
+    assert command[0] == str(layout.plain_dir / "pharo")
 
 
 def test_launch_pharo_ui_execs_with_sis_port(layout, tmp_path, monkeypatch):

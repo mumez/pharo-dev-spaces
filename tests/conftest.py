@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from pds.layout import Layout
+from pds.pharo import EXTERNAL_PHARO_VM_VARIABLE
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PORT_ENVIRONMENT_VARIABLES = ("PDS_DEV_BASE_PORT", "PDS_SLOT_START_PORT", "PDS_BUILD_PORT")
@@ -14,6 +15,13 @@ def default_pds_ports(monkeypatch):
     """Tests expect the default ports regardless of the developer's shell."""
     for variable in PORT_ENVIRONMENT_VARIABLES:
         monkeypatch.delenv(variable, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def downloaded_pharo_vm(request, monkeypatch):
+    """Unit tests expect the VM in plain-pharo/ regardless of the developer's shell; integration tests use the real VM."""
+    if "pharo" not in request.keywords:
+        monkeypatch.delenv(EXTERNAL_PHARO_VM_VARIABLE, raising=False)
 
 
 @pytest.fixture

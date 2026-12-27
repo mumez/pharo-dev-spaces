@@ -29,6 +29,8 @@ pds prepare-dev-base            # dev-base/: plain + pds/st/libs/*.st (via pds/s
 pds run-dev-base                # optional: open dev-base in the GUI to check it
 ```
 
+To run the images with a Pharo VM you installed yourself (for example on NixOS), see [Using your own Pharo VM](configuration.md#using-your-own-pharo-vm-pds_pharo_vm).
+
 Both build commands refuse to replace an existing directory unless given `--force`. With a [`pds-locations.json`](configuration.md#sharing-plain-pharo-and-dev-base-between-pds-roots-pds-locationsjson) pointing at another root, they refuse to run at all; build in the referenced root instead.
 
 ## Registering projects: `add-project`

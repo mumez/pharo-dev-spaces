@@ -394,6 +394,19 @@ def test_config_prints_resolved_root_and_ports_with_their_sources(write_pds_json
             "plainPharoDir": {"value": str(tmp_path / "pds-root" / "plain-pharo"), "source": "default"},
             "devBaseDir": {"value": str(tmp_path / "pds-root" / "dev-base"), "source": "default"},
         },
+        "pharoVm": {"value": str(tmp_path / "pds-root" / "plain-pharo" / "pharo"), "source": "default"},
+    }
+
+
+def test_config_prints_external_pharo_vm_from_the_environment(write_pds_json, monkeypatch, capsys):
+    write_pds_json()
+    monkeypatch.setenv("PDS_PHARO_VM", "/opt/pharo/bin/pharo")
+
+    assert cli.main(["config"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["pharoVm"] == {
+        "value": "/opt/pharo/bin/pharo",
+        "source": "env:PDS_PHARO_VM",
     }
 
 

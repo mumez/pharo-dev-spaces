@@ -25,6 +25,17 @@ def test_setup_plain_downloads_requested_version_into_plain_dir(layout, monkeypa
     assert layout.plain_dir.is_dir()
 
 
+def test_setup_plain_downloads_only_the_image_when_an_external_vm_is_set(layout, monkeypatch):
+    calls = []
+    monkeypatch.setenv("PDS_PHARO_VM", "/opt/pharo/bin/pharo")
+    monkeypatch.setattr(subprocess, "run", lambda command, **kw: calls.append(command))
+
+    setup_plain(layout, version="140")
+
+    assert "https://get.pharo.org/64/140" in calls[0][-1]
+    assert "+vm" not in calls[0][-1]
+
+
 def test_setup_plain_refuses_to_overwrite_existing_plain_dir(layout):
     layout.plain_dir.mkdir()
 
