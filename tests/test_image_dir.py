@@ -47,3 +47,14 @@ def test_remove_iceberg_cache_deletes_only_iceberg(tmp_path):
 
 def test_remove_iceberg_cache_accepts_missing_cache(tmp_path):
     remove_iceberg_cache(tmp_path)
+
+
+def test_remove_iceberg_cache_leaves_a_linked_pharo_local_alone(tmp_path):
+    shared = make_image_dir(tmp_path / "shared") / "pharo-local"
+    image_dir = tmp_path / "image"
+    image_dir.mkdir()
+    (image_dir / "pharo-local").symlink_to(shared)
+
+    remove_iceberg_cache(image_dir)
+
+    assert (shared / "iceberg").exists()

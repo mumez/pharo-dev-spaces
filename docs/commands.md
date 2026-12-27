@@ -5,6 +5,7 @@
 - [Registering projects: `add-project`](#registering-projects-add-project)
 - [Building snapshots: `build-snapshot`](#building-snapshots-build-snapshot)
 - [Slots: `slot N ...`, `list-slots`](#slots-slot-n--list-slots)
+  - [Files for every slot: `slots/template/`](#files-for-every-slot-slotstemplate)
   - [Overlaying branches: `slot N reset --ref`](#overlaying-branches-slot-n-reset---ref)
   - [Launching coding agents](#launching-coding-agents)
   - [Slot status](#slot-status)
@@ -90,9 +91,26 @@ pds slot 2 claude              # run Claude Code with MCP pointed at slot2
 pds slot 2 down                # stop
 ```
 
-`reset` copies only `Pharo.image` and `Pharo.changes`; the VM and the sources file stay in `plain-pharo/` and are shared by every slot. It replaces the image but keeps the slot's `ports.json`, `refs.json`, and `agentic-browser/` (AgenticBrowser settings saved by that slot). `--clear-refs` drops `refs.json`.
+`reset` copies `Pharo.image`, `Pharo.changes`, and your files in [`slots/template/`](#files-for-every-slot-slotstemplate); the VM and the sources file stay in `plain-pharo/` and are shared by every slot. It replaces the image but keeps the slot's `ports.json`, `refs.json`, and `agentic-browser/` (AgenticBrowser settings saved by that slot). `--clear-refs` drops `refs.json`.
 
 A slot counts as running only if it was started with `pds slot N up` or `pds slot N gui`, which write a pid file. `up` refuses to start when the slot's SIS or Ripple port is already in use; see [Ports](configuration.md#ports) to move a slot.
+
+### Files for every slot: `slots/template/`
+
+Every `reset`, with or without `--ref` / `--load`, copies the contents of `slots/template/` into the slot next to its image. `reset` creates the directory empty when it is missing. Use it for:
+
+- shared libraries (`.so`, `.dll`, ...) that an FFI project's image looks up. An overlay copies them before it loads the branches and runs the tests.
+- `agentic-browser/` settings that new slots should start with.
+
+```
+slots/template/
+  libfoo.so
+  agentic-browser/ab-settings.json
+```
+
+- **The slot's own settings win.** `agentic-browser/` is merged file by file, and a file the slot already has is kept. A later change to that file in the template therefore does not reach the slot; delete the slot's copy before `reset` to take it. Other files, such as `libfoo.so`, are replaced from the template on every reset.
+- **Symlinks are copied as links.** Link large files instead of putting them in the template, to keep `reset` fast. A relative link resolves the same way from `slots/slotN/` as from `slots/template/`. Slots share the target of a link, so a slot that writes to it changes it for all of them.
+- **Names pds manages are refused** at the top of the template, in any letter case: `Pharo.image`, `Pharo.changes`, `*.sources`, `origin.json`, `ports.json`, `refs.json`, `tests.json`, `pharo.pid`, `pharo.log`, `overlay.st`, and `test-results.json`. `reset` then fails and leaves the slot as it was.
 
 ### Overlaying branches: `slot N reset --ref`
 

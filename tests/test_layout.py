@@ -40,3 +40,7 @@ def test_plain_and_dev_base_dirs_come_from_pds_locations_json(tmp_path):
         "source": f"pds-locations.json:{locations_file}",
     }
     assert layout.slots_dir == project_root / "slots"
+
+
+def test_slot_template_dir_is_in_the_slots_dir_of_the_root(layout):
+    assert layout.slot_template_dir == layout.root / "slots" / "template"

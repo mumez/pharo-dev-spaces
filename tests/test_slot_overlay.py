@@ -278,6 +278,48 @@ def test_overlay_loads_only_the_named_repository_and_records_the_fetched_sha(lay
     assert git_head(cloned["clone"]) != cloned["latest_sha"]
 
 
+def test_overlay_copies_the_template_before_pharo_runs(layout, monkeypatch, capsys, tmp_path):
+    cloned = cloned_repository_on(tmp_path, "feature/xxx")
+    layout.projects_file.write_text(json.dumps([project_entry(cloned["clone"], "RepoA")]))
+    write_snapshot(layout)
+    image_dir = write_slot_image(layout)
+    (image_dir / "agentic-browser").mkdir()
+    (image_dir / "agentic-browser" / "ab-settings.json").write_text("slot")
+    (layout.slot_template_dir / "agentic-browser").mkdir(parents=True)
+    (layout.slot_template_dir / "agentic-browser" / "ab-settings.json").write_text("template")
+    (layout.slot_template_dir / "libfoo.so").write_text("library")
+    libraries_seen = []
+
+    def run(layout, image, script, port, timeout, save=False):
+        libraries_seen.append((image.parent / "libfoo.so").read_text())
+
+    monkeypatch.setattr(slot, "run_pharo", run)
+
+    exit_code, _, stderr = run_reset(layout, monkeypatch, capsys, "--ref", "RepoA:feature/xxx", "--no-test")
+
+    assert (exit_code, stderr) == (0, "")
+    assert libraries_seen == ["library"]
+    assert (image_dir / "libfoo.so").read_text() == "library"
+    assert (image_dir / "agentic-browser" / "ab-settings.json").read_text() == "slot"
+
+
+def test_overlay_with_a_reserved_template_name_prints_no_json_and_leaves_the_slot(
+    layout, monkeypatch, capsys, tmp_path
+):
+    cloned = cloned_repository_on(tmp_path, "feature/xxx")
+    layout.projects_file.write_text(json.dumps([project_entry(cloned["clone"], "RepoA")]))
+    write_snapshot(layout)
+    image_dir = write_slot_image(layout)
+    layout.slot_template_dir.mkdir(parents=True)
+    (layout.slot_template_dir / "ports.json").write_text("{}")
+
+    exit_code, stdout, stderr = run_reset(layout, monkeypatch, capsys, "--ref", "RepoA:feature/xxx", "--no-test")
+
+    assert (exit_code, stdout) == (1, "")
+    assert "ports.json" in stderr
+    assert (image_dir / "Pharo.image").read_text() == "dirty"
+
+
 def test_ref_with_load_replaces_the_saved_refs(layout, monkeypatch, capsys, tmp_path):
     cloned = cloned_repository_on(tmp_path, "feature/xxx")
     layout.projects_file.write_text(json.dumps([project_entry(cloned["clone"], "RepoA"), REPO_B]))

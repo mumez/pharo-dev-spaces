@@ -2,14 +2,21 @@
 
 import json
 import os
-import shutil
 import signal
 import subprocess
 import tempfile
 import time
+from fnmatch import fnmatchcase
 from pathlib import Path
 
-from pds.image_dir import copy_image, image_path, remove_iceberg_cache, staged_replacement
+from pds.image_dir import (
+    IMAGE_FILE_NAMES,
+    copy_image,
+    image_path,
+    merge_entry,
+    remove_iceberg_cache,
+    staged_replacement,
+)
 from pds.locations import DEV_BASE_PDS_KEY
 from pds.pharo import (
     HIGHEST_SIS_PORT,
@@ -33,12 +40,27 @@ SLOT_NUMBERS = (1, 2, 3, 4, 5)
 DEFAULT_SLOT_START_PORT = 8087  # slot N listens on start + N - 1 (8087..8091), leaving 8086 for a standalone image
 STOP_TIMEOUT_SECONDS = 10
 ORIGIN_FILE_NAME = "origin.json"
+PID_FILE_NAME = "pharo.pid"
+LOG_FILE_NAME = "pharo.log"
 PORTS_FILE_NAME = "ports.json"  # optional per-slot override: {"sis": 8089, "ripple": 9189}
 REFS_FILE_NAME = "refs.json"  # branches the next `reset --load` overlays: [{"repository", "ref"}]
 TESTS_FILE_NAME = "tests.json"  # last overlay test result; not kept across reset
 OVERLAY_SCRIPT_FILE_NAME = "overlay.st"
 # Per-slot settings that outlive the image: port overrides, AgenticBrowser settings, and saved overlay refs.
 NAMES_KEPT_ACROSS_RESET = (PORTS_FILE_NAME, "agentic-browser", REFS_FILE_NAME)
+# Files pds writes at the top of a slot; slots/template must not provide them.
+NAMES_RESERVED_IN_TEMPLATE = (
+    *IMAGE_FILE_NAMES,
+    "*.sources",
+    ORIGIN_FILE_NAME,
+    PORTS_FILE_NAME,
+    REFS_FILE_NAME,
+    TESTS_FILE_NAME,
+    PID_FILE_NAME,
+    LOG_FILE_NAME,
+    OVERLAY_SCRIPT_FILE_NAME,
+    TEST_RESULTS_FILE_NAME,
+)
 PORT_OVERRIDE_KEYS = {"sis", "ripple"}
 
 
@@ -161,7 +183,7 @@ def slot_dir(layout, slot_number):
 
 
 def pid_file(layout, slot_number):
-    return slot_dir(layout, slot_number) / "pharo.pid"
+    return slot_dir(layout, slot_number) / PID_FILE_NAME
 
 
 def slot_origin_dir(layout):
@@ -273,6 +295,7 @@ def reset_slot(layout, slot_number, *, ref_specs=(), load_saved=False, run_tests
         resolve_ref_specs(read_projects(layout), ref_specs)
     elif load_saved:
         load_saved_ref_request(layout, slot_number)
+    prepare_slot_template(layout)
     if overlaying:
         return overlay_slot(
             layout,
@@ -284,8 +307,31 @@ def reset_slot(layout, slot_number, *, ref_specs=(), load_saved=False, run_tests
     with staged_replacement(slot_dir(layout, slot_number), force=True) as staging_dir:
         origin_dir = slot_origin_dir(layout)
         copy_image(layout, origin_dir, staging_dir)
+        copy_slot_template(layout, staging_dir)
         write_slot_json(staging_dir / ORIGIN_FILE_NAME, slot_origin(layout, origin_dir))
         keep_slot_settings(slot_dir(layout, slot_number), staging_dir, kept_names_across_reset(drop_refs=clear_refs))
+
+
+def prepare_slot_template(layout):
+    """Create slots/template when missing, and refuse one that would overwrite files pds manages."""
+    template_dir = layout.slot_template_dir
+    if not template_dir.is_dir():
+        if template_dir.exists() or template_dir.is_symlink():
+            raise ValueError(f"{template_dir} is not a directory")
+        template_dir.mkdir(parents=True)
+    reserved = sorted(entry.name for entry in template_dir.iterdir() if is_reserved_in_template(entry.name))
+    if reserved:
+        raise ValueError(f"{template_dir}: pds manages {', '.join(reserved)} in each slot; remove from the template")
+
+
+def is_reserved_in_template(name):
+    """Ignores case: on a case-insensitive filesystem `pharo.image` would replace `Pharo.image`."""
+    return any(fnmatchcase(name.casefold(), pattern.casefold()) for pattern in NAMES_RESERVED_IN_TEMPLATE)
+
+
+def copy_slot_template(layout, staging_dir):
+    for entry in layout.slot_template_dir.iterdir():
+        merge_entry(entry, staging_dir / entry.name)
 
 
 def kept_names_across_reset(drop_refs):
@@ -296,12 +342,11 @@ def kept_names_across_reset(drop_refs):
 
 
 def keep_slot_settings(old_slot_dir, staging_dir, names=NAMES_KEPT_ACROSS_RESET):
+    """Carry the slot's own settings over; they win over files copied from slots/template."""
     for name in names:
         kept = old_slot_dir / name
-        if kept.is_dir():
-            shutil.copytree(kept, staging_dir / name, symlinks=True)
-        elif kept.exists():
-            shutil.copy2(kept, staging_dir / name)
+        if kept.exists() or kept.is_symlink():
+            merge_entry(kept, staging_dir / name)
 
 
 def write_slot_json(path, value):
@@ -330,6 +375,7 @@ def overlay_slot(layout, slot_number, *, ref_specs, load_saved, run_tests):
         test_results = None
         with staged_replacement(old_slot_dir, force=True) as staging_dir:
             copy_image(layout, layout.current_snapshot_dir, staging_dir)
+            copy_slot_template(layout, staging_dir)  # before Pharo runs: tests may need its FFI libraries
             script_path = staging_dir / OVERLAY_SCRIPT_FILE_NAME
             ordered = sources_in_project_order(projects, fetched)
             script_path.write_text(overlay_script(ordered, projects, test_sources, staging_dir))
@@ -490,7 +536,7 @@ def start_slot(layout, slot_number, gui=False, open_agentic_browser=False):
         command = pharo_ui_command(layout, slot_image, *arguments)
     else:
         command = keep_alive_command(layout, slot_image)
-    with open(slot_dir(layout, slot_number) / "pharo.log", "ab") as log:
+    with open(slot_dir(layout, slot_number) / LOG_FILE_NAME, "ab") as log:
         process = subprocess.Popen(
             command,
             env=environment,
