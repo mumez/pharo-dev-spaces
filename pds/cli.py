@@ -1,13 +1,14 @@
 import argparse
 import json
 import sys
+from dataclasses import asdict
 
 from pds.agents import register_slot_agents
 from pds.baseline import project_entry
 from pds.config import nearest_config
 from pds.dev_base import prepare_dev_base, run_dev_base
 from pds.layout import Layout, resolved_root
-from pds.pharo import build_sis_port_setting, standalone_sis_port_setting
+from pds.pharo import build_sis_port_setting, pharo_vm_setting, standalone_sis_port_setting
 from pds.projects import DEFAULT_BRANCH, add_project_entry
 from pds.setup_plain import setup_plain
 from pds.slot import (
@@ -200,6 +201,7 @@ def resolved_config():
             "plainPharoDir": stringified_setting(layout.plain_dir_setting),
             "devBaseDir": stringified_setting(layout.dev_base_dir_setting),
         },
+        "pharoVm": asdict(pharo_vm_setting(layout)),
     }
 
 

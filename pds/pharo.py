@@ -1,8 +1,10 @@
 import os
 import socket
 import subprocess
+from dataclasses import dataclass
 
 from pds.config import nearest_config
+from pds.layout import Layout
 
 # SIS starts in every image we launch; builds use their own port so they never clash with slots or 8086.
 DEFAULT_STANDALONE_SIS_PORT = 8086  # reserved for a lone GUI/headless image (e.g. run-dev-base)
@@ -10,6 +12,8 @@ DEFAULT_BUILD_SIS_PORT = 8096  # past slot 5 (8091); 8092-8095 stay free for fut
 # Ripple (AgenticBrowser WebUI) also listens in every image; keep it next to the SIS port so images never share it.
 RIPPLE_PORT_OFFSET_FROM_SIS = 1000
 
+
+EXTERNAL_PHARO_VM_VARIABLE = "PDS_PHARO_VM"
 
 HIGHEST_SIS_PORT = 65535 - RIPPLE_PORT_OFFSET_FROM_SIS  # Ripple (SIS + 1000) must stay a valid port
 
@@ -58,14 +62,40 @@ class PortInUseError(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class PharoVmSetting:
+    """The headless VM launcher in use and where that choice comes from (as printed by `pds config`)."""
+
+    value: str
+    source: str
+
+
+def external_pharo_vm() -> str | None:
+    """The Pharo VM executable named by PDS_PHARO_VM, or None to use the VM downloaded into plain-pharo/.
+
+    For systems where the VM from get.pharo.org does not run (e.g. NixOS)."""
+    return os.environ.get(EXTERNAL_PHARO_VM_VARIABLE) or None
+
+
+def pharo_vm_setting(layout: Layout) -> PharoVmSetting:
+    """The headless VM launcher: PDS_PHARO_VM > plain-pharo/pharo."""
+    external_vm = external_pharo_vm()
+    if external_vm:
+        return PharoVmSetting(external_vm, f"env:{EXTERNAL_PHARO_VM_VARIABLE}")
+    return PharoVmSetting(str(layout.plain_dir / "pharo"), "default")
+
+
 def pharo_command(layout, image, *arguments):
-    """Command line running `image` headless with the shared plain-pharo VM."""
-    return [str(layout.plain_dir / "pharo"), str(image), *arguments]
+    """Command line running `image` headless with the shared plain-pharo VM (or the external one)."""
+    external_vm = external_pharo_vm()
+    launcher = [external_vm, "--headless"] if external_vm else [str(layout.plain_dir / "pharo")]
+    return [*launcher, str(image), *arguments]
 
 
 def pharo_ui_command(layout, image, *arguments):
-    """Command line running `image` with the GUI VM (plain-pharo/pharo-ui)."""
-    return [str(layout.plain_dir / "pharo-ui"), str(image), *arguments]
+    """Command line running `image` with the GUI VM (plain-pharo/pharo-ui, or the external one)."""
+    launcher = external_pharo_vm() or str(layout.plain_dir / "pharo-ui")
+    return [launcher, str(image), *arguments]
 
 
 def launch_pharo_ui(layout, image, port):

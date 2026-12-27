@@ -3,6 +3,7 @@
 - [Choosing the pds root and ports per repository (`pds.json`)](#choosing-the-pds-root-and-ports-per-repository-pdsjson)
 - [Sharing plain-pharo and dev-base between pds roots (`pds-locations.json`)](#sharing-plain-pharo-and-dev-base-between-pds-roots-pds-locationsjson)
 - [Ports](#ports)
+- [Using your own Pharo VM (`PDS_PHARO_VM`)](#using-your-own-pharo-vm-pds_pharo_vm)
 - [Adding libraries to dev-base](#adding-libraries-to-dev-base)
 
 See the [command reference](commands.md) for the commands themselves.
@@ -43,11 +44,12 @@ PDS_BUILD_PORT=18096 pds config
   "locations": {
     "plainPharoDir": {"value": "/home/me/git/pharo-dev-spaces/plain-pharo", "source": "default"},
     "devBaseDir": {"value": "/home/me/git/pharo-dev-spaces/dev-base", "source": "default"}
-  }
+  },
+  "pharoVm": {"value": "/home/me/git/pharo-dev-spaces/plain-pharo/pharo", "source": "default"}
 }
 ```
 
-Per-slot ports are not included; see `pds slot N status`. `locations` is explained in the next section.
+Per-slot ports are not included; see `pds slot N status`. `locations` is explained in the next section, `pharoVm` in [Using your own Pharo VM](#using-your-own-pharo-vm-pds_pharo_vm).
 
 ## Sharing plain-pharo and dev-base between pds roots (`pds-locations.json`)
 
@@ -95,6 +97,19 @@ Only the keys you write override the defaults (`ripple` still follows `sis` + 10
 ```
 
 `pds slot N up` refuses to start when the slot's SIS or Ripple port is already in use.
+
+## Using your own Pharo VM (`PDS_PHARO_VM`)
+
+By default every image runs with the VM that `pds setup-plain` downloads from get.pharo.org into `plain-pharo/`. That prebuilt VM does not run everywhere (for example on NixOS). Set `PDS_PHARO_VM` to the executable of a Pharo VM you installed yourself to use it instead:
+
+```bash
+export PDS_PHARO_VM=/path/to/pharo   # or just `pharo` when it is on PATH
+pds setup-plain --version 140        # downloads only the image
+```
+
+- `pds setup-plain` then downloads only the image and the sources file.
+- Headless commands run `$PDS_PHARO_VM --headless <image> ...`; GUI commands (`run-dev-base`, `slot N gui`) run `$PDS_PHARO_VM <image>`.
+- Keep the variable set for every `pds` command (`pds config` shows the VM in use as `pharoVm`), and use a VM that matches the Pharo version of the image.
 
 ## Adding libraries to dev-base
 
